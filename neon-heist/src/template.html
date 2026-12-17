@@ -1,0 +1,1078 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#070b16">
+<meta name="description" content="霓虹追缉 Neon Heist：一个纯 HTML、CSS、JavaScript 单文件 Canvas 2D 俯视角开放世界小游戏。">
+<title>霓虹追缉 · Neon Heist</title>
+<style>
+/* ============================================================
+   霓虹追缉 · Neon Heist —— 单文件 Canvas 2D 俯视角小游戏
+   版式：全屏画布 + DOM HUD + 开始/暂停/结算浮层
+   ============================================================ */
+:root {
+  --ink: #070b16;
+  --panel: rgba(11, 16, 30, 0.84);
+  --panel-line: rgba(255, 255, 255, 0.10);
+  --cream: #fff3d9;
+  --muted: #aab0c8;
+  --gold: #ffd166;
+  --amber: #ffb246;
+  --pink: #ff4d8d;
+  --cyan: #58eee1;
+  --green: #60e6a6;
+  --red: #ff5c72;
+  --blue: #4cbcff;
+  --font-ui: "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Noto Sans SC", system-ui, sans-serif;
+  --font-display: "Arial Black", "Impact", "Microsoft YaHei", "PingFang SC", sans-serif;
+  --font-mono: "Consolas", "SF Mono", "Menlo", "Microsoft YaHei", monospace;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--ink);
+  color: var(--cream);
+  font-family: var(--font-ui);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+button { font: inherit; }
+button, a { -webkit-tap-highlight-color: transparent; }
+
+/* ---------- 游戏舞台 ---------- */
+#game {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  isolation: isolate;
+  background: #070b16;
+  user-select: none;
+  -webkit-user-select: none;
+}
+#stage {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: #0d1c22;
+}
+.grade {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background: radial-gradient(ellipse at 50% 46%, transparent 54%, rgba(4, 7, 18, 0.42) 100%);
+}
+.danger-vignette {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  opacity: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse at center, transparent 46%, rgba(255, 34, 80, 0.42) 100%);
+  transition: opacity 0.2s linear;
+}
+#flash {
+  position: absolute;
+  inset: 0;
+  z-index: 25;
+  opacity: 0;
+  pointer-events: none;
+  background: #ff2e63;
+  mix-blend-mode: screen;
+}
+
+/* ---------- 顶部 HUD ---------- */
+.hud {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  pointer-events: none;
+  transition: opacity 0.25s ease;
+}
+#game[data-state="menu"] .hud { opacity: 0; }
+.hud-card {
+  position: absolute;
+  background: linear-gradient(145deg, rgba(14, 20, 38, 0.88), rgba(8, 12, 25, 0.84));
+  border: 1px solid var(--panel-line);
+  border-radius: 18px;
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+.eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.eyebrow .en {
+  margin-left: 1px;
+  font: 600 10px var(--font-mono);
+  letter-spacing: 0.12em;
+  opacity: 0.55;
+}
+.live-dot {
+  width: 6px;
+  height: 6px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: var(--green);
+  box-shadow: 0 0 8px var(--green);
+}
+
+/* 左上：现金 */
+.cash-card {
+  left: 24px;
+  top: 24px;
+  min-width: 232px;
+  padding: 14px 20px 14px;
+  transform-origin: left center;
+}
+.cash-row {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  margin-top: 3px;
+  color: #fff5dd;
+  font-family: var(--font-display);
+  font-weight: 900;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.cash-row .currency {
+  color: var(--gold);
+  font-size: 24px;
+  transform: translateY(-2px);
+}
+#cashValue {
+  font-size: 40px;
+  letter-spacing: 0.01em;
+  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.3);
+}
+.cash-sub {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 11.5px;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+.cash-sub strong { color: var(--gold); font-weight: 700; font-variant-numeric: tabular-nums; }
+
+/* 右上：通缉 */
+.wanted {
+  right: 24px;
+  top: 24px;
+  min-width: 292px;
+  padding: 12px 16px 13px 18px;
+}
+.wanted .eyebrow { color: #ffd8e2; }
+.wanted .eyebrow .live-dot { background: var(--pink); box-shadow: 0 0 8px var(--pink); }
+.wanted[data-level="0"] .eyebrow .live-dot { background: var(--green); box-shadow: 0 0 8px var(--green); }
+.wanted-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.icon-btn {
+  pointer-events: auto;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--cream);
+  cursor: pointer;
+  transition: background 0.15s ease, transform 0.15s ease, border-color 0.15s ease;
+}
+.icon-btn:hover { background: rgba(255, 255, 255, 0.14); border-color: rgba(255, 255, 255, 0.26); }
+.icon-btn:active { transform: scale(0.94); }
+.icon-btn svg { width: 15px; height: 15px; display: block; }
+.icon-btn[aria-pressed="true"] { color: #7d84a0; background: rgba(255, 255, 255, 0.03); }
+.icon-btn[aria-pressed="true"] .sound-on { display: none; }
+.icon-btn:not([aria-pressed="true"]) .sound-off { display: none; }
+.wanted .stars {
+  display: flex;
+  gap: 5px;
+  margin-top: 4px;
+  font-size: 30px;
+  line-height: 1;
+}
+.star {
+  display: inline-block;
+  color: rgba(255, 255, 255, 0.14);
+  transform-origin: center;
+  transition: color 0.18s ease, text-shadow 0.18s ease;
+  will-change: transform;
+}
+.star.lit { color: var(--gold); text-shadow: 0 0 12px rgba(255, 209, 102, 0.72); }
+.wanted[data-level="3"] .star.lit,
+.wanted[data-level="4"] .star.lit { color: #ff9f5a; text-shadow: 0 0 12px rgba(255, 125, 80, 0.78); }
+.wanted[data-level="5"] .star.lit { color: #ff5c79; text-shadow: 0 0 14px rgba(255, 77, 110, 0.9); }
+.wanted[data-level="5"] { border-color: rgba(255, 92, 121, 0.45); animation: wantedPulse 1.4s ease-in-out infinite; }
+.wanted-text {
+  margin-top: 7px;
+  min-height: 17px;
+  color: #d7d9e8;
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+@keyframes wantedPulse {
+  0%, 100% { box-shadow: 0 10px 30px rgba(0, 0, 0, 0.32), 0 0 0 0 rgba(255, 92, 121, 0.0), inset 0 1px 0 rgba(255, 255, 255, 0.06); }
+  50% { box-shadow: 0 10px 30px rgba(0, 0, 0, 0.32), 0 0 24px rgba(255, 92, 121, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.06); }
+}
+
+/* 底部左：常驻操作提示 */
+.controls-hint {
+  position: absolute;
+  left: 24px;
+  bottom: 22px;
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  padding: 8px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 12px;
+  background: rgba(9, 13, 26, 0.58);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  color: rgba(255, 255, 255, 0.74);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.controls-hint span { display: inline-flex; align-items: center; gap: 6px; }
+kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  margin: 0 2px;
+  padding: 2px 7px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-bottom-width: 2px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  font: 600 12px var(--font-mono);
+  line-height: 1.35;
+  letter-spacing: 0.02em;
+}
+.controls-hint kbd { padding: 1px 5px; font-size: 10px; min-width: 20px; border-radius: 5px; }
+
+/* 底部中：情境提示 */
+.context-prompt {
+  position: absolute;
+  left: 50%;
+  bottom: 26px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: calc(100vw - 500px);
+  padding: 8px 18px 8px 10px;
+  border: 1px solid rgba(255, 209, 102, 0.4);
+  border-radius: 999px;
+  background: linear-gradient(135deg, rgba(15, 21, 40, 0.94), rgba(9, 13, 26, 0.92));
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.42);
+  color: #fff4dd;
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+  opacity: 0;
+  transform: translateX(-50%) translateY(8px);
+  transition: opacity 0.18s ease, transform 0.18s ease, border-color 0.18s ease;
+}
+.context-prompt.visible { opacity: 1; transform: translateX(-50%) translateY(0); }
+.context-prompt .key {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 42px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #ffd978, #ffb246);
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.28);
+  color: #241a12;
+  font: 800 10.5px var(--font-mono);
+  letter-spacing: 0.06em;
+}
+.context-prompt.safe { border-color: rgba(96, 230, 166, 0.48); color: #d9ffef; }
+.context-prompt.safe .key { background: linear-gradient(135deg, #8af2c1, #4cd999); color: #082016; }
+.context-prompt.empty { border-color: rgba(255, 255, 255, 0.14); color: #b8bdd2; }
+.context-prompt.empty .key { background: rgba(255, 255, 255, 0.13); box-shadow: none; color: #dfe2f0; }
+.prompt-bar {
+  width: 62px;
+  height: 4px;
+  flex: 0 0 auto;
+  overflow: hidden;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.14);
+}
+.prompt-bar i {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--green);
+  transform: scaleX(0);
+  transform-origin: left center;
+}
+
+/* 右下：小地图 */
+.minimap {
+  right: 24px;
+  bottom: 24px;
+  width: 212px;
+  padding: 12px 12px 10px;
+}
+.mini-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.mini-title {
+  color: #f5e8cf;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.13em;
+  line-height: 1.15;
+  white-space: nowrap;
+}
+.mini-title small {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+  font: 600 9px var(--font-mono);
+  letter-spacing: 0.16em;
+}
+.mini-tag {
+  flex: 0 0 auto;
+  padding: 2px 7px;
+  border: 1px solid rgba(88, 238, 225, 0.3);
+  border-radius: 999px;
+  color: var(--cyan);
+  font-size: 10px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+#miniMap {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1 / 1;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 10px;
+  background: #0c1324;
+}
+.mini-legend {
+  display: flex;
+  justify-content: space-between;
+  gap: 4px;
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 10px;
+  white-space: nowrap;
+}
+.mini-legend span { display: inline-flex; align-items: center; gap: 4px; }
+.legend-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; }
+.legend-dot.you { background: var(--gold); box-shadow: 0 0 5px rgba(255, 209, 102, 0.6); }
+.legend-dot.cop { background: var(--red); }
+.legend-dot.safe { border-radius: 2px; background: var(--green); }
+
+/* ---------- 顶部广播横幅 ---------- */
+.banner {
+  position: absolute;
+  left: 50%;
+  top: 24px;
+  z-index: 20;
+  min-width: 264px;
+  max-width: calc(100vw - 40px);
+  padding: 10px 26px 11px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 14px;
+  background: rgba(9, 13, 28, 0.88);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.4);
+  text-align: center;
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, -12px);
+  transition: opacity 0.25s ease, transform 0.25s ease;
+}
+.banner.show { opacity: 1; transform: translate(-50%, 0); }
+.banner strong {
+  display: block;
+  color: var(--gold);
+  font-size: 16px;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  line-height: 1.35;
+}
+.banner span {
+  display: block;
+  margin-top: 3px;
+  color: #c9cde0;
+  font-size: 12px;
+  line-height: 1.45;
+}
+.banner[data-kind="pink"] strong { color: var(--pink); }
+.banner[data-kind="green"] strong { color: var(--green); }
+.banner[data-kind="cyan"] strong { color: var(--cyan); }
+.banner[data-kind="red"] strong { color: #ff6d82; }
+
+/* ---------- 通用浮层 ---------- */
+.overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  padding: 24px;
+  overflow-y: auto;
+  background: radial-gradient(ellipse at 50% 42%, rgba(9, 13, 28, 0.55), rgba(5, 8, 18, 0.88) 78%);
+  -webkit-backdrop-filter: blur(2px);
+  backdrop-filter: blur(2px);
+}
+.overlay.start { background: radial-gradient(ellipse at 50% 42%, rgba(8, 12, 26, 0.42), rgba(4, 7, 16, 0.84) 82%); }
+.overlay.center { align-items: center; justify-content: center; background: rgba(5, 8, 18, 0.66); -webkit-backdrop-filter: blur(5px); backdrop-filter: blur(5px); }
+
+/* ---------- 开始界面 ---------- */
+.start-wrap {
+  width: min(100%, 1120px);
+  margin: auto;
+}
+.start-card {
+  position: relative;
+  display: grid;
+  grid-template-columns: 0.92fr 1.08fr;
+  column-gap: clamp(24px, 3.2vw, 44px);
+  padding: clamp(24px, 3.6vw, 44px);
+  padding-bottom: 28px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  border-radius: 28px;
+  background: linear-gradient(145deg, rgba(16, 22, 44, 0.95), rgba(9, 13, 27, 0.95));
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  animation: riseIn 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.start-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(560px 250px at 8% 0%, rgba(255, 77, 141, 0.18), transparent 66%),
+    radial-gradient(520px 280px at 100% 100%, rgba(88, 238, 225, 0.13), transparent 68%);
+}
+.start-card::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 3px;
+  background: linear-gradient(90deg, var(--pink), var(--gold) 48%, var(--cyan));
+}
+.start-card > * { position: relative; z-index: 1; }
+.hero { min-width: 0; }
+.kicker {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--cyan);
+  font: 700 11px var(--font-mono);
+  letter-spacing: 0.22em;
+  line-height: 1.5;
+}
+.kicker-dot {
+  width: 7px;
+  height: 7px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: var(--pink);
+  box-shadow: 0 0 12px var(--pink);
+  animation: dotBlink 1.6s ease-in-out infinite;
+}
+.logo {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: clamp(16px, 2.6vw, 26px) 0 18px;
+  font-weight: 900;
+  line-height: 0.95;
+}
+.logo-cn {
+  color: #fff5e4;
+  font-family: var(--font-display);
+  font-size: clamp(54px, 6.8vw, 96px);
+  letter-spacing: 0.03em;
+  text-shadow: 4px 4px 0 var(--pink), -3px -2px 0 rgba(88, 238, 225, 0.78), 0 0 42px rgba(255, 77, 141, 0.34);
+}
+.logo-en {
+  margin-left: 5px;
+  color: var(--gold);
+  font: 900 clamp(15px, 1.9vw, 23px) var(--font-display);
+  letter-spacing: 0.46em;
+}
+.lede {
+  margin: 0;
+  color: #e0e3f1;
+  font-size: clamp(15px, 1.5vw, 18px);
+  line-height: 1.8;
+  letter-spacing: 0.02em;
+}
+.lede span { color: var(--gold); font-weight: 700; }
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 22px;
+}
+.chips span {
+  padding: 5px 11px;
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.045);
+  color: #c4c9df;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+.chips span b { color: var(--cream); font-weight: 800; }
+
+.guide {
+  min-width: 0;
+  padding-left: clamp(22px, 3vw, 38px);
+  border-left: 1px solid rgba(255, 255, 255, 0.09);
+}
+.guide-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 11px;
+  border-bottom: 1px dashed rgba(255, 255, 255, 0.13);
+}
+.guide-head strong { color: #fff4dd; font-size: 16px; font-weight: 800; letter-spacing: 0.1em; }
+.guide-head small { color: var(--muted); font: 600 9px var(--font-mono); letter-spacing: 0.14em; white-space: nowrap; }
+.steps {
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+  margin: 17px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.step {
+  display: grid;
+  grid-template-columns: 30px 1fr;
+  gap: 11px;
+  align-items: start;
+}
+.step-no {
+  padding-top: 2px;
+  color: var(--pink);
+  font: 700 12px var(--font-mono);
+  letter-spacing: 0.04em;
+}
+.step:nth-child(2) .step-no { color: var(--gold); }
+.step:nth-child(3) .step-no { color: var(--green); }
+.step:nth-child(4) .step-no { color: var(--cyan); }
+.step h3 {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0 0 4px;
+  color: #fff6e5;
+  font-size: 15.5px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  line-height: 1.35;
+}
+.step h3 small {
+  color: rgba(255, 255, 255, 0.36);
+  font: 600 9px var(--font-mono);
+  letter-spacing: 0.12em;
+}
+.step p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13.5px;
+  line-height: 1.8;
+}
+.step p strong { color: #fff0d2; font-weight: 700; white-space: nowrap; }
+.step p .nb { white-space: nowrap; }
+.step p em { color: var(--green); font-style: normal; font-weight: 700; }
+.step p kbd { margin: 0 1px; }
+
+.start-cta {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px 22px;
+  margin-top: 28px;
+}
+.btn {
+  appearance: none;
+  border: 0;
+  cursor: pointer;
+  font-family: var(--font-ui);
+  -webkit-tap-highlight-color: transparent;
+}
+.btn:focus-visible, .icon-btn:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 3px;
+}
+.btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 24px;
+  padding: 15px 20px 15px 28px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #ffe08a, #ffb246);
+  box-shadow: 0 10px 30px rgba(255, 178, 70, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.62);
+  color: #1d1620;
+  font-size: 18px;
+  font-weight: 900;
+  letter-spacing: 0.09em;
+  transition: transform 0.15s ease, box-shadow 0.15s ease, filter 0.15s ease;
+}
+.btn-primary:hover { transform: translateY(-2px); filter: brightness(1.05); box-shadow: 0 14px 36px rgba(255, 178, 70, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.62); }
+.btn-primary:active { transform: translateY(1px) scale(0.985); }
+.btn-primary .btn-key {
+  margin: 0;
+  padding: 4px 9px;
+  border: 1px solid rgba(29, 22, 32, 0.22);
+  border-bottom-width: 2px;
+  border-radius: 7px;
+  background: rgba(29, 22, 32, 0.12);
+  color: #1d1620;
+  font-size: 10.5px;
+  letter-spacing: 0.1em;
+}
+.cta-note {
+  flex: 1 1 240px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.75;
+}
+.cta-note b { color: #ffd8a2; font-weight: 700; }
+.start-footer {
+  margin-top: 16px;
+  color: rgba(255, 255, 255, 0.4);
+  font-size: 11.5px;
+  letter-spacing: 0.13em;
+  line-height: 1.6;
+  text-align: center;
+}
+
+/* ---------- 暂停 / 结算 ---------- */
+.modal-card {
+  position: relative;
+  width: min(100%, 448px);
+  margin: auto;
+  padding: 32px 32px 28px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  border-radius: 24px;
+  background: linear-gradient(160deg, rgba(21, 25, 46, 0.97), rgba(9, 13, 27, 0.97));
+  box-shadow: 0 30px 90px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  text-align: center;
+  animation: riseIn 0.32s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.modal-kicker {
+  color: var(--cyan);
+  font: 700 10.5px var(--font-mono);
+  letter-spacing: 0.24em;
+}
+.modal-card h2 {
+  margin: 10px 0 8px;
+  color: #fff5e8;
+  font-family: var(--font-display);
+  font-size: 36px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  line-height: 1.15;
+  text-shadow: 3px 3px 0 rgba(88, 238, 225, 0.55);
+}
+.modal-card p.modal-sub {
+  margin: 0 0 24px;
+  color: var(--muted);
+  font-size: 13.5px;
+  line-height: 1.75;
+}
+.modal-actions { display: flex; flex-direction: column; align-items: stretch; gap: 10px; }
+.modal-actions .btn-primary { padding: 13px 20px 13px 26px; font-size: 16.5px; gap: 18px; }
+.btn-ghost {
+  padding: 11px 18px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 12px;
+  background: transparent;
+  color: #c7cbe0;
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.btn-ghost:hover { background: rgba(255, 255, 255, 0.07); border-color: rgba(255, 255, 255, 0.28); color: #fff; }
+.pause-tip {
+  margin: 18px 0 0;
+  color: rgba(255, 255, 255, 0.4);
+  font-size: 11.5px;
+  line-height: 1.7;
+}
+
+.overlay.over { background: radial-gradient(ellipse at 50% 45%, rgba(32, 12, 24, 0.58), rgba(5, 8, 18, 0.9) 78%); }
+.over-card {
+  position: relative;
+  width: min(100%, 576px);
+  margin: auto;
+  padding: clamp(26px, 3.6vw, 40px) clamp(22px, 4vw, 44px) 30px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  border-radius: 26px;
+  background: linear-gradient(160deg, rgba(28, 20, 40, 0.97), rgba(10, 13, 27, 0.97));
+  box-shadow: 0 34px 90px rgba(0, 0, 0, 0.62), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  text-align: center;
+  animation: overIn 0.46s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.over-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(420px 210px at 50% 0%, rgba(255, 77, 110, 0.22), transparent 72%);
+}
+.over-card > * { position: relative; z-index: 1; }
+.over-kicker {
+  color: #ff8fa3;
+  font: 700 10.5px var(--font-mono);
+  letter-spacing: 0.28em;
+}
+.over-title {
+  margin: 10px 0 6px;
+  color: #fff1ea;
+  font-family: var(--font-display);
+  font-size: clamp(34px, 5vw, 54px);
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  line-height: 1.15;
+  text-shadow: 3px 3px 0 rgba(255, 77, 120, 0.92), 0 0 36px rgba(255, 77, 120, 0.35);
+}
+.over-sub { margin: 0 0 20px; color: var(--muted); font-size: 13.5px; line-height: 1.7; }
+.take-card {
+  margin: 0 auto;
+  padding: 17px 20px 14px;
+  border: 1px solid rgba(255, 209, 102, 0.24);
+  border-radius: 18px;
+  background: rgba(0, 0, 0, 0.27);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+.take-label {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  line-height: 1.4;
+}
+.take-value {
+  margin-top: 2px;
+  color: var(--gold);
+  font-family: var(--font-display);
+  font-size: clamp(50px, 8vw, 76px);
+  font-weight: 900;
+  line-height: 1.05;
+  letter-spacing: 0.01em;
+  text-shadow: 0 0 32px rgba(255, 209, 102, 0.3);
+  font-variant-numeric: tabular-nums;
+}
+.take-value small { margin-right: 2px; font-size: 0.5em; vertical-align: 0.18em; opacity: 0.85; }
+.stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 14px 0 14px;
+}
+.stat {
+  padding: 10px 6px;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.045);
+}
+.stat-label { display: block; margin-bottom: 4px; color: var(--muted); font-size: 10.5px; letter-spacing: 0.06em; line-height: 1.3; }
+.stat-value { display: block; color: #fff4dd; font: 800 19px var(--font-mono); line-height: 1.3; white-space: nowrap; }
+.stat-value.stars-stat { color: #ffb26b; letter-spacing: 0.02em; }
+.verdict { margin: 0 0 20px; color: #d6d8e8; font-size: 13.5px; line-height: 1.75; }
+.verdict strong { color: #ff9baf; font-weight: 800; }
+.over-card .btn-primary { width: 100%; padding: 14px 20px; font-size: 17px; }
+.over-note { margin: 11px 0 0; color: rgba(255, 255, 255, 0.4); font-size: 11.5px; letter-spacing: 0.05em; line-height: 1.6; }
+
+/* ---------- 动画 ---------- */
+@keyframes riseIn {
+  from { opacity: 0; transform: translateY(18px) scale(0.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes overIn {
+  from { opacity: 0; transform: translateY(22px) scale(0.95); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes dotBlink {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.35; transform: scale(0.8); }
+}
+
+/* ---------- 响应式 ---------- */
+@media (max-width: 1040px) {
+  .banner { top: 136px; }
+}
+@media (max-width: 900px) {
+  .start-card { grid-template-columns: 1fr; row-gap: 24px; padding: 28px 26px 26px; }
+  .guide { padding-left: 0; padding-top: 22px; border-left: 0; border-top: 1px solid rgba(255, 255, 255, 0.09); }
+  .steps { display: grid; grid-template-columns: 1fr 1fr; gap: 16px 20px; margin-top: 16px; }
+  .step { grid-template-columns: 26px 1fr; gap: 8px; }
+  .step h3 { font-size: 14.5px; }
+  .step p { font-size: 12.5px; line-height: 1.7; }
+  .start-cta { margin-top: 4px; }
+  .logo { margin-top: 18px; }
+  .controls-hint { display: none; }
+  /* 平板宽度下把提示靠左，避开右下角的小地图 */
+  .context-prompt { left: 24px; right: auto; bottom: 24px; max-width: calc(100vw - 300px); transform: translateY(8px); font-size: 13px; }
+  .context-prompt.visible { transform: translateY(0); }
+  .wanted { min-width: 270px; }
+}
+@media (max-width: 680px) {
+  .overlay { padding: 12px; }
+  .cash-card { left: 12px; top: 12px; min-width: 0; padding: 10px 14px 11px; border-radius: 15px; }
+  .eyebrow { gap: 6px; font-size: 10px; letter-spacing: 0.08em; }
+  .eyebrow .en { display: none; }
+  #cashValue { font-size: 30px; }
+  .cash-row .currency { font-size: 19px; }
+  .cash-sub { margin-top: 5px; font-size: 10px; gap: 3px; }
+  .wanted { right: 12px; top: 12px; min-width: 0; padding: 8px 10px 9px 12px; border-radius: 15px; }
+  .wanted .stars { gap: 2px; margin-top: 3px; font-size: 22px; }
+  .wanted-text { margin-top: 4px; font-size: 9.5px; letter-spacing: -0.01em; }
+  .icon-btn { width: 23px; height: 23px; border-radius: 7px; }
+  .icon-btn svg { width: 12px; height: 12px; }
+  .minimap { right: 12px; bottom: 12px; width: 148px; padding: 9px 9px 8px; border-radius: 15px; }
+  .mini-title { font-size: 9.5px; letter-spacing: 0.06em; }
+  .mini-title small { font-size: 8px; letter-spacing: 0.08em; }
+  .mini-tag { font-size: 8.5px; padding: 1px 5px; }
+  .mini-legend { font-size: 9px; margin-top: 6px; }
+  .context-prompt { left: 12px; right: 172px; bottom: 14px; max-width: none; transform: translateY(8px); justify-content: center; padding: 6px 10px 6px 8px; border-radius: 14px; font-size: 11.5px; gap: 6px; white-space: normal; line-height: 1.35; }
+  .context-prompt.visible { transform: translateY(0); }
+  .context-prompt .key { min-width: 36px; padding: 3px 7px; font-size: 9px; flex: 0 0 auto; }
+  .prompt-bar { display: none; }
+  .banner { top: 106px; min-width: 0; width: max-content; max-width: calc(100vw - 24px); padding: 8px 18px 9px; }
+  .banner strong { font-size: 14px; }
+  .banner span { font-size: 11px; }
+  .start-card { padding: 24px 20px 22px; border-radius: 22px; row-gap: 20px; }
+  .logo { margin: 14px 0 14px; }
+  .logo-cn { font-size: clamp(46px, 14vw, 70px); text-shadow: 3px 3px 0 var(--pink), -2px -2px 0 rgba(88, 238, 225, 0.78); }
+  .logo-en { font-size: 14px; }
+  .lede { font-size: 14px; line-height: 1.75; }
+  .chips { margin-top: 16px; gap: 6px; }
+  .chips span { padding: 4px 9px; font-size: 10.5px; }
+  .guide { padding-top: 18px; }
+  .steps { grid-template-columns: 1fr; gap: 13px; margin-top: 14px; }
+  .step p { font-size: 13px; }
+  .step p kbd { font-size: 11px; }
+  .start-cta { gap: 12px; margin-top: 2px; }
+  .start-cta .btn-primary { width: 100%; justify-content: space-between; }
+  .cta-note { flex-basis: 100%; text-align: center; font-size: 11.5px; }
+  .start-footer { font-size: 10.5px; letter-spacing: 0.06em; }
+  .modal-card { padding: 26px 20px 22px; }
+  .over-card { border-radius: 22px; padding: 26px 18px 22px; }
+  .stat { padding: 9px 4px; }
+  .stat-label { font-size: 9.5px; }
+  .stat-value { font-size: 16px; }
+  .verdict { font-size: 12.5px; }
+}
+@media (max-height: 760px) and (min-width: 901px) {
+  .start-card { padding-top: 26px; padding-bottom: 22px; }
+  .logo { margin: 12px 0 10px; }
+  .logo-cn { font-size: clamp(54px, 6.6vw, 86px); }
+  .chips { margin-top: 14px; }
+  .steps { gap: 11px; margin-top: 13px; }
+  .start-cta { margin-top: 18px; }
+  .start-footer { margin-top: 10px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}
+</style>
+</head>
+<body>
+<main id="game" data-state="menu">
+  <canvas id="stage" aria-label="霓虹追缉游戏画面：俯视角城市街区"></canvas>
+  <div class="grade" aria-hidden="true"></div>
+  <div id="dangerVignette" class="danger-vignette" aria-hidden="true"></div>
+  <div id="flash" aria-hidden="true"></div>
+
+  <!-- HUD：现金、通缉、提示、小地图 -->
+  <div class="hud" id="hud">
+    <section class="hud-card cash-card" aria-label="本次获得的现金">
+      <div class="eyebrow"><span class="live-dot"></span>本次赃款<span class="en">TAKE</span></div>
+      <div class="cash-row"><span class="currency">$</span><span id="cashValue">0</span></div>
+      <div class="cash-sub">已得手 <strong id="robCount">0</strong> 次 <span aria-hidden="true">·</span> <span id="cashComment">挑个路人，先开张</span></div>
+    </section>
+
+    <section class="hud-card wanted" id="wantedCard" data-level="0" aria-label="通缉等级">
+      <div class="wanted-head">
+        <div class="eyebrow"><span class="live-dot"></span>通缉等级<span class="en">WANTED</span></div>
+        <button class="icon-btn" id="muteBtn" type="button" aria-label="关闭声音（M）" aria-pressed="false" title="声音开关（M）">
+          <svg class="sound-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5v5h3.2l4.8 3.8V5.7L7.2 9.5H4z" fill="currentColor" stroke="none"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6"/><path d="M18.2 6.5a8 8 0 0 1 0 11"/></svg>
+          <svg class="sound-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5v5h3.2l4.8 3.8V5.7L7.2 9.5H4z" fill="currentColor" stroke="none"/><path d="M15.5 9.5l5 5M20.5 9.5l-5 5"/></svg>
+        </button>
+      </div>
+      <div class="stars" id="stars" role="img" aria-label="0 星通缉">
+        <span class="star">★</span><span class="star">★</span><span class="star">★</span><span class="star">★</span><span class="star">★</span>
+      </div>
+      <div class="wanted-text" id="wantedText">风平浪静 · 巡警在远处散步</div>
+    </section>
+
+    <div class="controls-hint" aria-label="操作提示">
+      <span><kbd>WASD</kbd> 移动</span>
+      <span><kbd>SPACE</kbd> 抢钱</span>
+      <span><kbd>P</kbd> 暂停</span>
+    </div>
+
+    <div class="context-prompt" id="prompt" role="status" aria-live="polite"></div>
+
+    <section class="hud-card minimap" aria-label="小地图">
+      <div class="mini-head">
+        <div class="mini-title">夜猫城<small>NIGHT CITY · MAP</small></div>
+        <div class="mini-tag">2000²</div>
+      </div>
+      <canvas id="miniMap" width="200" height="200" aria-label="城市小地图：显示你的位置、警员和藏身处"></canvas>
+      <div class="mini-legend">
+        <span><i class="legend-dot you"></i>你</span>
+        <span><i class="legend-dot cop"></i>警员</span>
+        <span><i class="legend-dot safe"></i>藏身处</span>
+      </div>
+    </section>
+  </div>
+
+  <!-- 广播横幅 -->
+  <div class="banner" id="banner" role="status" aria-live="polite"><strong></strong><span></span></div>
+
+  <!-- 开始界面：简短操作说明 -->
+  <div class="overlay start" id="startScreen" role="dialog" aria-modal="true" aria-labelledby="gameTitle">
+    <div class="start-wrap">
+      <div class="start-card">
+        <div class="hero">
+          <div class="kicker"><span class="kicker-dot"></span>MIDNIGHT IN NEON CITY</div>
+          <h1 class="logo" id="gameTitle"><span class="logo-cn">霓虹追缉</span><span class="logo-en">NEON HEIST</span></h1>
+          <p class="lede">今晚，整座夜猫城都是你的提款机。<br><span>直到警笛响起。</span></p>
+          <div class="chips" aria-label="游戏特点">
+            <span><b>2000 × 2000</b> 开放街区</span>
+            <span><b>5 ★</b> 通缉等级</span>
+            <span><b>4</b> 处藏身绿洲</span>
+          </div>
+        </div>
+
+        <div class="guide">
+          <div class="guide-head"><strong>行动指南</strong><small>HOW TO RUN THE CITY</small></div>
+          <ol class="steps">
+            <li class="step">
+              <span class="step-no">01</span>
+              <div><h3>移动 <small>MOVE</small></h3><p>用 <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 或 <kbd>方向键</kbd> 在街区自由穿行，建筑会挡路。</p></div>
+            </li>
+            <li class="step">
+              <span class="step-no">02</span>
+              <div><h3>抢钱 <small>GRAB</small></h3><p>靠近路人按 <kbd>空格</kbd> 当场得手。每次得手，<strong>通缉 +1 ★</strong>。</p></div>
+            </li>
+            <li class="step">
+              <span class="step-no">03</span>
+              <div><h3>藏身 <small>HIDE</small></h3><p>钻进<em>绿色藏身处</em>待着别出声，通缉星会一颗颗熄灭。</p></div>
+            </li>
+            <li class="step">
+              <span class="step-no">04</span>
+              <div><h3>逃命 <small>SURVIVE</small></h3><p>星越多，警员<strong>越多、追得越凶</strong>。被警员碰到或近身，<span class="nb">立即逮捕</span>。</p></div>
+            </li>
+          </ol>
+        </div>
+
+        <div class="start-cta">
+          <button class="btn btn-primary" id="startBtn" type="button"><span>开始行动</span><kbd class="btn-key">ENTER</kbd></button>
+          <p class="cta-note">抢一轮就收手，还是把夜猫城掏空？<b>每次得手都会招来更多警员</b>，记得先看好最近的藏身处。</p>
+        </div>
+      </div>
+      <div class="start-footer">单文件 · 零依赖 · 纯 Canvas 2D &nbsp;|&nbsp; P 暂停 · M 静音</div>
+    </div>
+  </div>
+
+  <!-- 暂停界面 -->
+  <div class="overlay center" id="pauseScreen" role="dialog" aria-modal="true" aria-labelledby="pauseTitle" hidden>
+    <div class="modal-card">
+      <div class="modal-kicker">TAKE A BREATH</div>
+      <h2 id="pauseTitle">暂停中</h2>
+      <p class="modal-sub">喘口气，喝碗白饭……警笛可不会等你。</p>
+      <div class="modal-actions">
+        <button class="btn btn-primary" id="resumeBtn" type="button">继续行动<kbd class="btn-key">P</kbd></button>
+        <button class="btn btn-ghost" id="restartFromPauseBtn" type="button">重新开始这一票</button>
+      </div>
+      <p class="pause-tip">按 P 或 Esc 继续 · 按 M 开关声音</p>
+    </div>
+  </div>
+
+  <!-- 游戏结束（被逮捕） -->
+  <div class="overlay over" id="overScreen" role="dialog" aria-modal="true" aria-labelledby="overTitle" hidden>
+    <div class="over-card">
+      <div class="over-kicker">BUSTED · CASE CLOSED</div>
+      <h2 class="over-title" id="overTitle">你被逮捕了</h2>
+      <p class="over-sub" id="overSub">霓虹熄灭，手铐“咔哒”一声。今晚的横财到此为止。</p>
+      <div class="take-card">
+        <div class="take-label">本次赚到的钱 · TAKE</div>
+        <div class="take-value" id="overCash"><small>$</small>0</div>
+      </div>
+      <div class="stats">
+        <div class="stat"><span class="stat-label">得手次数</span><span class="stat-value" id="overRobs">0 次</span></div>
+        <div class="stat"><span class="stat-label">最高通缉</span><span class="stat-value stars-stat" id="overStars">0 ★</span></div>
+        <div class="stat"><span class="stat-label">坚持时间</span><span class="stat-value" id="overTime">00:00</span></div>
+      </div>
+      <p class="verdict" id="overVerdict"></p>
+      <button class="btn btn-primary" id="restartBtn" type="button"><span>再干一票</span><kbd class="btn-key">R</kbd></button>
+      <p class="over-note">按 R 或 Enter 再来一局 · 赃款不会带到下一局</p>
+    </div>
+  </div>
+
+  <noscript>
+    <div class="overlay"><p style="margin:auto;color:#fff">这个小游戏需要启用 JavaScript 才能运行。</p></div>
+  </noscript>
+</main>
+
+<script>
+/*__GAME_SCRIPT__*/
+</script>
+</body>
+</html>

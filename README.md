@@ -1,0 +1,23 @@
+# 全部都由 AI 制作
+
+个人小项目合集。每个项目放在自己的目录里，尽量做到拿来就能看、能玩、能继续改。
+
+## 项目列表
+
+| 项目 | 简介 | 入口 |
+| --- | --- | --- |
+| **霓虹追缉 · Neon Heist** | 纯 HTML + CSS + JavaScript 的单文件俯视角开放世界小游戏：在 2000 × 2000 的夜猫城抢钱、涨通缉、藏身消星、躲开警员。Canvas 2D，零依赖。 | [打开游戏](neon-heist/neon-heist.html) · [说明与截图](neon-heist/README.md) |
+
+> 提示：把 HTML 文件下载到本机后双击即可离线游玩；`neon-heist/README.md` 里有操作、数值、源码结构和测试说明。
+
+## 目录
+
+```text
+.
+└─ neon-heist/          # 《霓虹追缉 · Neon Heist》
+   ├─ neon-heist.html   # 可直接运行的单文件游戏
+   ├─ README.md         # 玩法、结构与开发说明
+   ├─ screenshots/      # 预览截图
+   ├─ src/              # 分文件源码（中文注释）
+   └─ tools/            # 构建与测试脚本（仅开发用）
+```

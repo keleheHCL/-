@@ -1,0 +1,8 @@
+# 测试脚本运行时生成的截图
+screenshots/_test/
+
+# 系统与日志文件
+.DS_Store
+Thumbs.db
+*.log
+node_modules/
