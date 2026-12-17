@@ -179,9 +179,9 @@ addB(1860, 1676, 126, 104, 'copper', 'warehouse');
 addB(1676, 1840, 114, 146, 'brick', 'warehouse');
 addB(1830, 1800, 156, 186, 'slate', 'warehouse', '夜航船坞', GOLD);
 
-/* 街边停放的一辆待修小车（也是实体障碍物，不能穿过去） */
-const CARS = [{ x: 532, y: 1030, w: 32, h: 64, color: '#e36d5b' }];
-const OBSTACLES = buildings.concat(CARS);
+/* 2.0：街上的汽车已经升级为动态实体（见 30-entities.js 的 DRIVABLE_CAR_SPAWNS），
+   不再烘焙进静态地图。建筑仍是步行/警员/静态碰撞的唯一来源；车辆碰撞由 OBB 专管。 */
+const OBSTACLES = buildings;
 
 /* ---------------- 碰撞：圆 vs 矩形 ---------------- */
 function hitsObstacle(x, y, r) {
@@ -297,4 +297,151 @@ function rebuildFlow(px, py) {
     }
   }
   flowAge = 0;
+}
+
+/* ============================================================
+   2.0 车辆几何与碰撞：旋转矩形（OBB）
+   ------------------------------------------------------------
+   车辆用真实朝向的旋转矩形做碰撞，不用小圆去拼车身：
+     - 车身 vs 建筑/藏身处 AABB：SAT（分离轴）4 条轴，精确、不会穿角
+     - 车身 vs 车身：SAT 4 条轴（两车各两条局部轴）
+     - 车身 vs 行人/警员：圆 vs OBB 最近点
+   高速穿墙靠「子步进」解决：将每帧位移切成每段最多 CAR_STEP_MAX px 的小段，
+   每小段都检查碰撞，只有无碰撞的位置才提交，因此车永远不会卡进建筑内部。
+   ============================================================ */
+
+function obbHitsAABB(x, y, angle, hl, hw, rect, pad = 0) {
+  const ca = Math.cos(angle), sa = Math.sin(angle);
+  const Rhl = hl + pad, Rhw = hw + pad;
+  // 先用世界 X/Y 轴（AABB 的两条轴）快速排除；这同时就是 SAT 的 x/y 轴测试
+  const ex = Math.abs(ca) * Rhl + Math.abs(sa) * Rhw;
+  const ey = Math.abs(sa) * Rhl + Math.abs(ca) * Rhw;
+  const bx = rect.x + rect.w / 2, by = rect.y + rect.h / 2, bhx = rect.w / 2, bhy = rect.h / 2;
+  const dx = x - bx, dy = y - by;
+  if (Math.abs(dx) > ex + bhx || Math.abs(dy) > ey + bhy) return false;
+  // 再测试 OBB 的两条局部轴：X 轴 (ca,sa) 与 Y 轴 (-sa,ca)
+  let dist = Math.abs(dx * ca + dy * sa);
+  let other = bhx * Math.abs(ca) + bhy * Math.abs(sa);
+  if (dist > Rhl + other) return false;
+  dist = Math.abs(-dx * sa + dy * ca);
+  other = bhx * Math.abs(sa) + bhy * Math.abs(ca);
+  if (dist > Rhw + other) return false;
+  return true;
+}
+
+/** 两个旋转矩形（车辆）的 SAT 碰撞；pad 可让判定提前/宽松（用于警车贴近逮捕判定） */
+function obbHitsOBB(a, b, pad = 0) {
+  const ac = Math.cos(a.angle), as = Math.sin(a.angle);
+  const bc = Math.cos(b.angle), bs = Math.sin(b.angle);
+  const ahl = a.spec.halfLength + pad, ahw = a.spec.halfWidth + pad;
+  const bhl = b.spec.halfLength + pad, bhw = b.spec.halfWidth + pad;
+  const dx = b.x - a.x, dy = b.y - a.y;
+  // 四根候选轴：a的X/a的Y/b的X/b的Y
+  const axes = [[ac, as], [-as, ac], [bc, bs], [-bs, bc]];
+  for (let i = 0; i < 4; i++) {
+    const nx = axes[i][0], ny = axes[i][1];
+    const dist = Math.abs(dx * nx + dy * ny);
+    const ra = ahl * Math.abs(ac * nx + as * ny) + ahw * Math.abs(-as * nx + ac * ny);
+    const rb = bhl * Math.abs(bc * nx + bs * ny) + bhw * Math.abs(-bs * nx + bc * ny);
+    if (dist > ra + rb) return false;
+  }
+  return true;
+}
+
+/** 点/圆到车辆旋转矩形的最近距离（用于 E 上车交互、上下车落点与碰撞反馈） */
+function circleHitsOBB(px, py, r, x, y, angle, hl, hw) {
+  const ca = Math.cos(angle), sa = Math.sin(angle);
+  const dx = px - x, dy = py - y;
+  const lx = dx * ca + dy * sa;
+  const ly = -dx * sa + dy * ca;
+  const qx = clamp(lx, -hl, hl), qy = clamp(ly, -hw, hw);
+  return dist2(lx, ly, qx, qy) < r * r;
+}
+function pointToOBB(px, py, x, y, angle, hl, hw) {
+  const ca = Math.cos(angle), sa = Math.sin(angle);
+  const dx = px - x, dy = py - y;
+  const lx = dx * ca + dy * sa;
+  const ly = -dx * sa + dy * ca;
+  const qx = clamp(lx, -hl, hl), qy = clamp(ly, -hw, hw);
+  return { dist: Math.hypot(lx - qx, ly - qy), nx: (lx - qx) * ca + (ly - qy) * -sa, ny: (lx - qx) * sa + (ly - qy) * ca };
+}
+function pointHitsCar(px, py, r, car) {
+  return circleHitsOBB(px, py, r, car.x, car.y, car.angle, car.spec.halfLength, car.spec.halfWidth);
+}
+
+/** 车辆是否碰到任何建筑或藏身处（藏身处对车等于一堵墙：车不能开进去获得保护） */
+function vehicleHitsStatic(car, x = car.x, y = car.y, angle = car.angle) {
+  const hl = car.spec.halfLength, hw = car.spec.halfWidth;
+  // 地图边界：用 OBB 在世界轴上的投影半径夹取，保证车身整体留在图内
+  const ca = Math.cos(angle), sa = Math.sin(angle);
+  const ex = Math.abs(ca) * hl + Math.abs(sa) * hw;
+  const ey = Math.abs(sa) * hl + Math.abs(ca) * hw;
+  if (x - ex < CAR_WORLD_PAD || x + ex > WORLD.w - CAR_WORLD_PAD) return true;
+  if (y - ey < CAR_WORLD_PAD || y + ey > WORLD.h - CAR_WORLD_PAD) return true;
+  for (let i = 0; i < buildings.length; i++) {
+    const b = buildings[i];
+    // 便宜的包围盒粗筛再上 SAT
+    if (x + ex < b.x || x - ex > b.x + b.w || y + ey < b.y || y - ey > b.y + b.h) continue;
+    if (obbHitsAABB(x, y, angle, hl, hw, b)) return true;
+  }
+  for (let i = 0; i < HIDEOUTS.length; i++) {
+    if (obbHitsAABB(x, y, angle, hl, hw, HIDEOUTS[i])) return true;
+  }
+  return false;
+}
+
+/* ---------------- 2.0 车辆道路导航图 ----------------
+   城市有 4×4 = 16 个主干道交叉口；把交叉口作为节点、相邻交叉口之间的路段作为边，
+   得到一张 16 节点、24 条边的无向路网。警车沿这张路网用 Dijkstra 规划路线，
+   再配合车辆转向物理沿路口的中心点行驶；只有在玩家车辆附近且视线无遮挡时才直线冲刺。
+   道路中心线天然避开 NPC 人行路线与初始停靠的车辆；玩家把车停在路中时，
+   警车会以碰撞/追逐方式处理（玩家留在车里会被碰到，弃车后警车则会忽略空车继续赶路）。 */
+const ROAD_NODES = [];
+for (let r = 0; r < 4; r++) {
+  for (let c = 0; c < 4; c++) ROAD_NODES.push({ id: r * 4 + c, r, c, x: ROADS[c], y: ROADS[r] });
+}
+const ROAD_ADJ = ROAD_NODES.map(node => {
+  const out = [];
+  if (node.r > 0) out.push(node.id - 4);
+  if (node.r < 3) out.push(node.id + 4);
+  if (node.c > 0) out.push(node.id - 1);
+  if (node.c < 3) out.push(node.id + 1);
+  return out;
+});
+
+function closestRoadNode(x, y) {
+  let best = 0, bd = Infinity;
+  for (const n of ROAD_NODES) {
+    const d = dist2(x, y, n.x, n.y);
+    if (d < bd) { bd = d; best = n.id; }
+  }
+  return best;
+}
+
+/** 16 节点路网上的 Dijkstra；返回从 startId 之后到 targetId 的节点序列（不含起点） */
+function findRoadPath(startId, targetId) {
+  if (startId === targetId) return [];
+  const n = ROAD_NODES.length;
+  const dist = new Array(n).fill(Infinity), prev = new Array(n).fill(-1), done = new Array(n).fill(false);
+  dist[startId] = 0;
+  for (let k = 0; k < n; k++) {
+    let u = -1, ud = Infinity;
+    for (let i = 0; i < n; i++) if (!done[i] && dist[i] < ud) { ud = dist[i]; u = i; }
+    if (u < 0) break;
+    done[u] = true;
+    if (u === targetId) break;
+    for (const v of ROAD_ADJ[u]) {
+      const w = Math.hypot(ROAD_NODES[u].x - ROAD_NODES[v].x, ROAD_NODES[u].y - ROAD_NODES[v].y);
+      const nd = dist[u] + w;
+      if (nd < dist[v]) { dist[v] = nd; prev[v] = u; }
+    }
+  }
+  if (prev[targetId] === -1) return [];
+  const path = [];
+  for (let cur = targetId; cur !== startId; cur = prev[cur]) {
+    path.push(cur);
+    if (cur === -1) return [];
+  }
+  path.reverse();
+  return path;
 }

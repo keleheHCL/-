@@ -35,6 +35,16 @@ const game = {
   flowPlayerKey: '',
   muted: false,
   arrestingCop: null,
+  // ---- 2.0 车辆状态 ----
+  cars: [],                // 可驾驶的民用车辆（动态实体）
+  policeCars: [],          // 警车（独立 AI，和步行 cops 分开管理）
+  nextVehicleId: 1,
+  drivingCarId: null,      // 玩家正在驾驶的车辆 id；null = 步行
+  promptCar: null,         // 当前提示可上的车辆
+  driveWarn: '',           // 驾驶 HUD 的临时警告，例如“车速太快”
+  driveWarnUntil: 0,
+  driveState: '驻车',
+  sirenCar: null,          // 当前用于警笛声道的最近警车
 };
 
 /* ---------------- 路线（折线）采样 ---------------- */
@@ -144,6 +154,63 @@ function createNpcs() {
   return npcs;
 }
 
+/* ---------------- 2.0 车辆工厂 ----------------
+   六辆可驾驶车的位置都经过挑选：
+     - 落日橘：升级后的原车库待修车（街区内部的可达庭院，从南侧开口可开回马路）
+     - 其余五辆停在远离 NPC 人行线的道路外侧车道，且不压到 16 个路口的中心线导航路径
+   x/y 是车辆旋转中心，angle 是车头朝向（0 = 向右 / 东）。 */
+const DRIVABLE_CAR_SPAWNS = [
+  { type: 'sedan',  name: '落日橘', color: '#e86b58', accent: '#ffe0c8', stripe: '#fff1df', x: 548,  y: 1062,   angle: Math.PI / 2 },
+  { type: 'sports', name: '午夜紫', color: '#7656e8', accent: '#e6d9ff', stripe: '#f5eeff', x: 190,  y: 804,    angle: 0 },
+  { type: 'van',    name: '薄荷糖', color: '#8ed8c8', accent: '#f2fff8', stripe: '#ffffff', x: 620,  y: 1644.5, angle: 0 },
+  { type: 'sports', name: '极光青', color: '#26bfc9', accent: '#deffff', stripe: '#ffffff', x: 606,  y: 314,    angle: Math.PI },
+  { type: 'sedan',  name: '雾港蓝', color: '#4c84d9', accent: '#cfe2ff', stripe: '#eaf1ff', x: 1642, y: 1786,   angle: -Math.PI / 2 },
+  { type: 'van',    name: '琥珀黄', color: '#e3a63e', accent: '#fff2c4', stripe: '#fff7d9', x: 317,  y: 1460,   angle: Math.PI / 2 },
+];
+
+function createVehicleBase(id, spec, opts) {
+  return {
+    id, kind: opts.kind || 'civilian', type: spec.key, spec,
+    name: opts.name || spec.label, color: opts.color || '#e86b58', accent: opts.accent || '#ffe0c8',
+    stripe: opts.stripe || '#ffffff',
+    x: opts.x, y: opts.y, angle: opts.angle || 0, vx: 0, vy: 0, speed: 0, forwardSpeed: 0,
+    maxSpeed: opts.maxSpeed || spec.maxSpeed,
+    steerAngle: 0, steerInput: 0, throttle: 0, handbrake: false,
+    driver: null, occupied: false,
+    wheelSpin: 0, lean: 0, collisionCd: 0, hitCd: 0, scrapeCd: 0, smokeTimer: 0,
+    lastImpact: 0, blocked: false, driftTimer: 0, lateralSpeed: 0, yawRate: 0,
+    prevHandbrake: false, accelSoundCd: 0, lastBlocker: null, exhaustTimer: 0,
+    seed: (id * 1.37 + (opts.x || 0) * 0.013) % TAU,
+  };
+}
+
+/** 每局开始时生成所有可驾驶车辆（重置车辆 = 全新对象，绝不残留上一局状态） */
+function createCars() {
+  return DRIVABLE_CAR_SPAWNS.map(spawn => {
+    const spec = VEHICLE_TYPES[spawn.type];
+    return createVehicleBase(game.nextVehicleId++, spec, {
+      kind: 'civilian', name: spawn.name, color: spawn.color, accent: spawn.accent, stripe: spawn.stripe,
+      x: spawn.x, y: spawn.y, angle: spawn.angle,
+    });
+  });
+}
+
+/** 警车基础实体；由 40-logic.js 的 spawnPoliceCar 摆到路网节点上并规划路线 */
+function createPoliceCarBase(x, y, angle, maxSpeed) {
+  const spec = VEHICLE_TYPES.police;
+  const car = createVehicleBase(game.nextVehicleId++, spec, {
+    kind: 'police', name: '巡逻警车', color: '#2d4a98', accent: '#eef4ff', stripe: '#ffffff',
+    x, y, angle, maxSpeed,
+  });
+  car.driver = 'ai';
+  car.status = 'chase';
+  car.fade = 1; car.retreatT = 0;
+  car.path = []; car.targetNode = -1; car.direct = false;
+  car.navTimer = 0; car.stuckT = 0; car.recoveryT = 0; car.reverseTimer = 0; car.lastNodeReached = -1;
+  car.aggro = 1;
+  return car;
+}
+
 /* ---------------- 警员工厂 ---------------- */
 function createCop(x, y, status, extras = {}) {
   const seed = (x * 0.0137 + y * 0.0271 + game.nextCopId * 1.71) % TAU;
@@ -230,10 +297,22 @@ function spawnPatrol(index) {
   return createCop(0, 0, 'patrol', { route, s: bestS, dir: index % 2 === 0 ? 1 : -1 });
 }
 
-/* ---------------- WebAudio 轻量合成音效（无外部音频） ---------------- */
+/* ---------------- WebAudio 轻量合成音效（无外部音频） ----------------
+   v1 的事件音都是临时建振荡器、播完即弃。
+   v2.0 的「引擎声」和「警笛声」是持续音，各只创建一组常驻节点（引擎 1 次 + 警笛 1 次），
+   之后每帧只 setTargetAtTime 改频率/音量，不再新建节点、不用 setInterval。
+   所有入口都先检查 muted；静音时持续音立即归零，新事件音直接跳过。 */
 const Sound = (() => {
   let ac = null;
   let muted = false;
+  let engineNodes = null;
+  let sirenNodes = null;
+  const debug = {
+    muted: false, loopsCreated: 0, mutedSkipped: 0,
+    engineActive: false, engineGain: 0, engineHz: 52,
+    sirenActive: false, sirenGain: 0,
+    events: { ui: 0, start: 0, enterCar: 0, exitCar: 0, engineStart: 0, accelerate: 0, collision: 0, handbrake: 0, deny: 0 },
+  };
 
   function ensure() {
     if (ac) {
@@ -251,7 +330,7 @@ const Sound = (() => {
   }
 
   function tone(freq, opts = {}) {
-    if (muted) return;
+    if (muted) { debug.mutedSkipped++; return; }
     const a = ensure();
     if (!a) return;
     try {
@@ -270,12 +349,114 @@ const Sound = (() => {
     } catch (err) { /* 音效失败不影响游戏 */ }
   }
 
+  function markEvent(name) {
+    if (muted) { debug.mutedSkipped++; return false; }
+    debug.events[name] = (debug.events[name] || 0) + 1;
+    return true;
+  }
+
+  /** 引擎常驻节点组：主锯齿波 + 低八度三角波 → 低通 → 主增益。只在第一次需要发声时创建 */
+  function initEngine(a) {
+    if (engineNodes || !a) return;
+    try {
+      const osc = a.createOscillator(); osc.type = 'sawtooth'; osc.frequency.value = 52;
+      const sub = a.createOscillator(); sub.type = 'triangle'; sub.frequency.value = 26;
+      const filter = a.createBiquadFilter(); filter.type = 'lowpass'; filter.frequency.value = 280; filter.Q.value = 0.8;
+      const subGain = a.createGain(); subGain.gain.value = 0.55;
+      const gain = a.createGain(); gain.gain.value = 0;
+      osc.connect(filter); sub.connect(subGain); subGain.connect(filter); filter.connect(gain); gain.connect(a.destination);
+      osc.start(); sub.start();
+      engineNodes = { osc, sub, filter, gain };
+      debug.loopsCreated++;
+    } catch (err) { engineNodes = null; }
+  }
+
+  /** 警笛常驻节点组：一个低频 LFO 调制一个锯齿/方波载波（单组节点，不按警车数量复制） */
+  function initSiren(a) {
+    if (sirenNodes || !a) return;
+    try {
+      const osc = a.createOscillator(); osc.type = 'sawtooth'; osc.frequency.value = 760;
+      const lfo = a.createOscillator(); lfo.type = 'triangle'; lfo.frequency.value = 1.6;
+      const lfoGain = a.createGain(); lfoGain.gain.value = 250;
+      const filter = a.createBiquadFilter(); filter.type = 'lowpass'; filter.frequency.value = 1700;
+      const gain = a.createGain(); gain.gain.value = 0;
+      lfo.connect(lfoGain); lfoGain.connect(osc.frequency);
+      osc.connect(filter); filter.connect(gain); gain.connect(a.destination);
+      osc.start(); lfo.start();
+      sirenNodes = { osc, lfo, filter, gain };
+      debug.loopsCreated++;
+    } catch (err) { sirenNodes = null; }
+  }
+
+  /** 每帧调用：rpm 0..1（由车速/档位算出），load 0..1（油门开度），active=是否在驾驶 */
+  function updateEngine(rpm, load, active) {
+    rpm = Number.isFinite(rpm) ? clamp(rpm, 0, 1) : 0;
+    load = Number.isFinite(load) ? clamp(load, 0, 1) : 0;
+    const audible = !!active && !muted;
+    debug.engineActive = audible;
+    debug.engineHz = 52 + rpm * 112 + load * 10;
+    const gainTarget = audible ? clamp(0.018 + rpm * 0.022 + load * 0.008, 0.015, 0.05) : 0;
+    debug.engineGain = gainTarget;
+    if (audible) { const a = ensure(); if (a) initEngine(a); }
+    if (!ac || !engineNodes) return;
+    try {
+      const t = ac.currentTime;
+      engineNodes.gain.gain.setTargetAtTime(gainTarget, t, audible ? 0.08 : 0.02);
+      engineNodes.osc.frequency.setTargetAtTime(debug.engineHz, t, 0.055);
+      engineNodes.sub.frequency.setTargetAtTime(debug.engineHz * 0.5, t, 0.055);
+      engineNodes.filter.frequency.setTargetAtTime(240 + rpm * 1150 + load * 180, t, 0.08);
+    } catch (err) { /* 忽略 */ }
+  }
+
+  /** 每帧调用：active=场上有活动警车，intensity 0..1（越近越响、闪得越快） */
+  function updateSiren(active, intensity = 0) {
+    intensity = Number.isFinite(intensity) ? clamp(intensity, 0, 1) : 0;
+    const audible = !!active && !muted;
+    debug.sirenActive = audible;
+    const gainTarget = audible ? clamp(0.007 + intensity * 0.017, 0.007, 0.024) : 0;
+    debug.sirenGain = gainTarget;
+    if (audible) { const a = ensure(); if (a) initSiren(a); }
+    if (!ac || !sirenNodes) return;
+    try {
+      const t = ac.currentTime;
+      sirenNodes.gain.gain.setTargetAtTime(gainTarget, t, audible ? 0.12 : 0.04);
+      sirenNodes.lfo.frequency.setTargetAtTime(1.25 + intensity * 0.65, t, 0.1);
+    } catch (err) { /* 忽略 */ }
+  }
+
+  /** 暂停/被捕/重开/静音时立即收起两条持续音，避免暂停或结算时还在响 */
+  function silenceLoops() {
+    debug.engineGain = 0; debug.sirenGain = 0;
+    debug.engineActive = false; debug.sirenActive = false;
+    if (!ac) return;
+    try {
+      const t = ac.currentTime;
+      if (engineNodes) { engineNodes.gain.gain.cancelScheduledValues(t); engineNodes.gain.gain.setValueAtTime(0, t); }
+      if (sirenNodes) { sirenNodes.gain.gain.cancelScheduledValues(t); sirenNodes.gain.gain.setValueAtTime(0, t); }
+    } catch (err) { /* 忽略 */ }
+  }
+
   return {
     ensure,
-    setMuted(v) { muted = !!v; if (!muted) ensure(); },
+    setMuted(v) {
+      muted = !!v; debug.muted = muted;
+      if (muted) silenceLoops();
+      else ensure();
+    },
     isMuted() { return muted; },
-    ui() { tone(720, { end: 920, dur: 0.07, type: 'triangle', vol: 0.035 }); },
+    updateEngine, updateSiren, silenceLoops,
+    getState() {
+      return {
+        muted, contextState: ac ? ac.state : 'none', loopsCreated: debug.loopsCreated,
+        mutedSkipped: debug.mutedSkipped,
+        engineActive: debug.engineActive, engineGain: debug.engineGain, engineHz: +debug.engineHz.toFixed(2),
+        sirenActive: debug.sirenActive, sirenGain: debug.sirenGain,
+        events: { ...debug.events },
+      };
+    },
+    ui() { if (!markEvent('ui')) return; tone(720, { end: 920, dur: 0.07, type: 'triangle', vol: 0.035 }); },
     start() {
+      if (!markEvent('start')) return;
       tone(392, { dur: 0.1, type: 'triangle', vol: 0.045 });
       tone(523.25, { dur: 0.12, type: 'triangle', vol: 0.045, delay: 0.08 });
       tone(783.99, { dur: 0.16, type: 'triangle', vol: 0.04, delay: 0.16 });
@@ -305,6 +486,43 @@ const Sound = (() => {
       tone(650, { end: 960, dur: 0.24, type: 'sawtooth', vol: 0.022, delay: 0.06 });
       tone(960, { end: 650, dur: 0.24, type: 'sawtooth', vol: 0.022, delay: 0.32 });
       tone(650, { end: 960, dur: 0.24, type: 'sawtooth', vol: 0.02, delay: 0.58 });
+    },
+    // ---- 2.0 车辆事件音 ----
+    enterCar() {
+      if (!markEvent('enterCar')) return;
+      tone(170, { end: 230, dur: 0.07, type: 'triangle', vol: 0.05 });
+      tone(520, { dur: 0.055, type: 'square', vol: 0.018, delay: 0.085 });
+    },
+    exitCar() {
+      if (!markEvent('exitCar')) return;
+      tone(255, { end: 135, dur: 0.11, type: 'triangle', vol: 0.048 });
+      tone(110, { dur: 0.07, type: 'sine', vol: 0.038, delay: 0.045 });
+    },
+    engineStart() {
+      if (!markEvent('engineStart')) return;
+      tone(86, { end: 148, dur: 0.16, type: 'sawtooth', vol: 0.04 });
+      tone(148, { end: 206, dur: 0.18, type: 'sawtooth', vol: 0.035, delay: 0.14 });
+      tone(120, { end: 72, dur: 0.2, type: 'triangle', vol: 0.034, delay: 0.31 });
+    },
+    accelerate() {
+      if (!markEvent('accelerate')) return;
+      tone(115, { end: 235, dur: 0.22, type: 'sawtooth', vol: 0.028 });
+    },
+    collision(strength = 1) {
+      if (!markEvent('collision')) return;
+      const k = clamp(strength, 0, 1.5);
+      const vol = clamp(0.022 + k * 0.04, 0.02, 0.075);
+      tone(118, { end: 48, dur: 0.13, type: 'triangle', vol });
+      tone(70, { end: 40, dur: 0.17, type: 'square', vol: vol * 0.55, delay: 0.012 });
+    },
+    handbrake() {
+      if (!markEvent('handbrake')) return;
+      tone(900, { end: 510, dur: 0.22, type: 'sawtooth', vol: 0.026 });
+      tone(1020, { end: 620, dur: 0.18, type: 'triangle', vol: 0.018, delay: 0.075 });
+    },
+    deny() {
+      if (!markEvent('deny')) return;
+      tone(190, { end: 150, dur: 0.12, type: 'square', vol: 0.03 });
     },
   };
 })();

@@ -702,33 +702,8 @@ function drawBuildings(c) {
   for (const b of buildings) drawBuilding(c, b);
 }
 
-function drawStaticCars(c) {
-  for (const car of CARS) {
-    const { x, y, w, h } = car;
-    c.save();
-    c.fillStyle = 'rgba(3, 6, 14, 0.42)'; rrPath(c, x + 4, y + 6, w, h, 10); c.fill();
-    // 轮胎
-    c.fillStyle = '#11131f';
-    rrPath(c, x - 2.2, y + 9, 5, 13, 2); c.fill(); rrPath(c, x + w - 2.8, y + 9, 5, 13, 2); c.fill();
-    rrPath(c, x - 2.2, y + h - 22, 5, 13, 2); c.fill(); rrPath(c, x + w - 2.8, y + h - 22, 5, 13, 2); c.fill();
-    // 车身
-    const cg = c.createLinearGradient(x, y, x + w, y);
-    cg.addColorStop(0, '#f18d76'); cg.addColorStop(0.5, car.color); cg.addColorStop(1, '#b74a47');
-    c.fillStyle = cg; rrPath(c, x, y, w, h, 10); c.fill();
-    c.strokeStyle = 'rgba(25, 15, 24, 0.75)'; c.lineWidth = 1.5; c.stroke();
-    c.fillStyle = 'rgba(255,255,255,0.22)'; rrPath(c, x + 3, y + 2, w - 6, 2.2, 1.1); c.fill();
-    // 挡风玻璃、车顶、后窗
-    c.fillStyle = '#17293d'; rrPath(c, x + 4.5, y + 10, w - 9, 11, 4); c.fill();
-    c.fillStyle = 'rgba(137, 212, 232, 0.35)'; rrPath(c, x + 6, y + 11.5, w - 12, 3, 1.5); c.fill();
-    c.fillStyle = '#263a50'; rrPath(c, x + 4, y + 22, w - 8, 25, 4); c.fill();
-    c.fillStyle = 'rgba(233, 241, 250, 0.38)'; c.fillRect(x + w / 2 - 1.4, y + 5, 2.8, 12); c.fillRect(x + w / 2 - 1.4, y + 24, 2.8, 21);
-    c.fillStyle = '#17293d'; rrPath(c, x + 4.5, y + h - 16, w - 9, 8.5, 3); c.fill();
-    // 车灯
-    c.fillStyle = '#fff0b8'; rrPath(c, x + 3, y + h - 4.5, 6, 3.2, 1.5); c.fill(); rrPath(c, x + w - 9, y + h - 4.5, 6, 3.2, 1.5); c.fill();
-    c.fillStyle = '#ff5a6e'; rrPath(c, x + 3, y + 1.3, 6, 2.6, 1.2); c.fill(); rrPath(c, x + w - 9, y + 1.3, 6, 2.6, 1.2); c.fill();
-    c.restore();
-  }
-}
+/* 2.0：道路上的汽车全部改为每帧动态绘制的可驾驶实体（见 50-render.js 的 drawVehicle），
+   不再烘焙到静态城市贴图中。 */
 
 /* ---------------- 树、灌木、长椅 ---------------- */
 const TREE_SPOTS = [
@@ -860,7 +835,6 @@ function buildWorld() {
   drawCourtyardDecals(worldCtx);
   drawHideoutGrounds(worldCtx);
   drawBuildings(worldCtx);
-  drawStaticCars(worldCtx);
   drawParkGreenery(worldCtx);
   drawStreetLamps(worldCtx);
   drawWorldEdge(worldCtx);

@@ -320,6 +320,8 @@ kbd {
 .context-prompt.safe .key { background: linear-gradient(135deg, #8af2c1, #4cd999); color: #082016; }
 .context-prompt.empty { border-color: rgba(255, 255, 255, 0.14); color: #b8bdd2; }
 .context-prompt.empty .key { background: rgba(255, 255, 255, 0.13); box-shadow: none; color: #dfe2f0; }
+.context-prompt.drive { border-color: rgba(88, 238, 225, 0.50); color: #dffcff; }
+.context-prompt.drive .key { background: linear-gradient(135deg, #8ef4f0, #44d4cb); color: #072124; }
 .prompt-bar {
   width: 62px;
   height: 4px;
@@ -337,6 +339,69 @@ kbd {
   transform: scaleX(0);
   transform-origin: left center;
 }
+
+/* 2.0：驾驶状态 HUD（底部中央；停车/步行时隐藏，不与现金、通缉、小地图重叠） */
+.drive-hud {
+  position: absolute;
+  left: 50%;
+  bottom: 24px;
+  z-index: 3;
+  width: max-content;
+  min-width: 348px;
+  max-width: min(462px, calc(100vw - 500px));
+  padding: 11px 16px 10px;
+  border-color: rgba(88, 238, 225, 0.28);
+  background: linear-gradient(145deg, rgba(12, 22, 40, 0.93), rgba(8, 12, 26, 0.92));
+  opacity: 0;
+  visibility: hidden;
+  transform: translate(-50%, 10px);
+  transition: opacity 0.2s ease, transform 0.2s ease, visibility 0.2s ease, border-color 0.2s ease;
+  pointer-events: none;
+}
+#game[data-driving="true"] .drive-hud { opacity: 1; visibility: visible; transform: translate(-50%, 0); }
+#game[data-driving="true"] .controls-hint,
+#game[data-driving="true"] .context-prompt { opacity: 0 !important; visibility: hidden !important; }
+#game[data-state="menu"] .drive-hud,
+#game[data-state="over"] .drive-hud { opacity: 0 !important; visibility: hidden !important; }
+.drive-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.drive-badge {
+  flex: 0 0 auto;
+  padding: 2px 6px;
+  border: 1px solid rgba(88, 238, 225, 0.35);
+  border-radius: 5px;
+  background: rgba(88, 238, 225, 0.12);
+  color: var(--cyan);
+  font: 700 9px var(--font-mono);
+  letter-spacing: 0.09em;
+}
+#driveName { color: #fff4dd; font-size: 15px; font-weight: 800; letter-spacing: 0.04em; white-space: nowrap; }
+#driveType { margin-left: auto; color: var(--muted); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.drive-main { display: flex; align-items: baseline; gap: 5px; margin-top: 1px; }
+#driveSpeed {
+  color: #fff6df;
+  font: 900 34px/1.05 var(--font-display);
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 0 18px rgba(88, 238, 225, 0.2);
+}
+.drive-unit { color: var(--muted); font: 600 11px var(--font-mono); letter-spacing: 0.04em; }
+#driveState {
+  margin-left: auto;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--cyan);
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+}
+.drive-hud.is-drift #driveState { color: #241a12; background: linear-gradient(135deg, #ffd978, #ffb246); }
+.drive-hints { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 13px; margin-top: 6px; color: #c9cde0; font-size: 11px; line-height: 1.45; }
+.drive-hints span { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.drive-hints kbd { margin: 0 1px; padding: 1px 5px; min-width: 18px; border-radius: 5px; font-size: 9.5px; }
+.drive-warn { display: none; margin-top: 5px; color: #ffb6bd; font-size: 11.5px; font-weight: 700; line-height: 1.4; }
+.drive-hud.is-warn { border-color: rgba(255, 110, 120, 0.62); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.32), 0 0 22px rgba(255, 92, 121, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.06); }
+.drive-hud.is-warn .drive-warn { display: block; }
 
 /* 右下：小地图 */
 .minimap {
@@ -388,18 +453,29 @@ kbd {
 }
 .mini-legend {
   display: flex;
-  justify-content: space-between;
-  gap: 4px;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: 4px 6px;
   margin-top: 8px;
   color: var(--muted);
-  font-size: 10px;
+  font-size: 9.5px;
   white-space: nowrap;
 }
 .mini-legend span { display: inline-flex; align-items: center; gap: 4px; }
-.legend-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; }
+.legend-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; flex: 0 0 auto; }
 .legend-dot.you { background: var(--gold); box-shadow: 0 0 5px rgba(255, 209, 102, 0.6); }
 .legend-dot.cop { background: var(--red); }
 .legend-dot.safe { border-radius: 2px; background: var(--green); }
+.legend-car {
+  display: inline-block;
+  width: 8px;
+  height: 6px;
+  flex: 0 0 auto;
+  border: 1px solid rgba(255, 255, 255, 0.32);
+  border-radius: 2px;
+}
+.legend-car.vehicle { background: #5ef2e0; }
+.legend-car.policecar { background: linear-gradient(90deg, #ff5c79 50%, #55ceff 50%); }
 
 /* ---------- 顶部广播横幅 ---------- */
 .banner {
@@ -601,6 +677,7 @@ kbd {
 .step:nth-child(2) .step-no { color: var(--gold); }
 .step:nth-child(3) .step-no { color: var(--green); }
 .step:nth-child(4) .step-no { color: var(--cyan); }
+.step:nth-child(5) .step-no { color: var(--orange); }
 .step h3 {
   display: flex;
   align-items: baseline;
@@ -864,6 +941,9 @@ kbd {
   /* 平板宽度下把提示靠左，避开右下角的小地图 */
   .context-prompt { left: 24px; right: auto; bottom: 24px; max-width: calc(100vw - 300px); transform: translateY(8px); font-size: 13px; }
   .context-prompt.visible { transform: translateY(0); }
+  /* 平板宽度：驾驶 HUD 靠左，给右下角小地图让位 */
+  .drive-hud { left: 24px; bottom: 24px; width: min(360px, calc(100vw - 300px)); min-width: 0; max-width: calc(100vw - 300px); transform: translateY(8px); }
+  #game[data-driving="true"] .drive-hud { transform: translateY(0); }
   .wanted { min-width: 270px; }
 }
 @media (max-width: 680px) {
@@ -888,6 +968,19 @@ kbd {
   .context-prompt.visible { transform: translateY(0); }
   .context-prompt .key { min-width: 36px; padding: 3px 7px; font-size: 9px; flex: 0 0 auto; }
   .prompt-bar { display: none; }
+  /* 窄屏：驾驶 HUD 塞进左下角、小地图左侧的空位，绝不压在右下角小地图上 */
+  .drive-hud { left: 12px; right: 172px; bottom: 12px; width: auto; min-width: 0; max-width: none; padding: 9px 10px 8px; border-radius: 15px; }
+  .drive-badge { padding: 1px 4px; font-size: 8px; }
+  #driveName { font-size: 12.5px; }
+  #driveType { display: none; }
+  .drive-main { margin-top: 2px; gap: 3px; }
+  #driveSpeed { font-size: 25px; }
+  .drive-unit { font-size: 9px; }
+  #driveState { padding: 2px 6px; font-size: 9.5px; }
+  .drive-hints { gap: 3px 7px; margin-top: 4px; font-size: 9.5px; }
+  .drive-hints kbd { min-width: 15px; padding: 0 4px; font-size: 8.5px; }
+  .drive-keys { display: none !important; }
+  .drive-warn { margin-top: 3px; font-size: 9.5px; }
   .banner { top: 106px; min-width: 0; width: max-content; max-width: calc(100vw - 24px); padding: 8px 18px 9px; }
   .banner strong { font-size: 14px; }
   .banner span { font-size: 11px; }
@@ -963,8 +1056,28 @@ kbd {
     <div class="controls-hint" aria-label="操作提示">
       <span><kbd>WASD</kbd> 移动</span>
       <span><kbd>SPACE</kbd> 抢钱</span>
+      <span><kbd>E</kbd> 上下车</span>
       <span><kbd>P</kbd> 暂停</span>
     </div>
+
+    <!-- 2.0：驾驶状态 HUD（步行时隐藏，由 #game[data-driving="true"] 控制） -->
+    <section class="hud-card drive-hud" id="driveHud" aria-label="驾驶状态">
+      <div class="drive-head">
+        <span class="drive-badge">DRIVE</span>
+        <strong id="driveName">落日橘</strong>
+        <span id="driveType">普通轿车</span>
+      </div>
+      <div class="drive-main">
+        <span id="driveSpeed">0</span><span class="drive-unit">km/h</span>
+        <span id="driveState" aria-live="off">驻车</span>
+      </div>
+      <div class="drive-hints">
+        <span>按 <kbd>E</kbd> 下车</span>
+        <span>按住 <kbd>SHIFT</kbd> 手刹漂移</span>
+        <span class="drive-keys"><kbd>W</kbd><kbd>S</kbd> 油门 / 刹车倒车 · <kbd>A</kbd><kbd>D</kbd> 转向</span>
+      </div>
+      <div class="drive-warn" id="driveWarn" role="status"></div>
+    </section>
 
     <div class="context-prompt" id="prompt" role="status" aria-live="polite"></div>
 
@@ -973,10 +1086,12 @@ kbd {
         <div class="mini-title">夜猫城<small>NIGHT CITY · MAP</small></div>
         <div class="mini-tag">2000²</div>
       </div>
-      <canvas id="miniMap" width="200" height="200" aria-label="城市小地图：显示你的位置、警员和藏身处"></canvas>
+      <canvas id="miniMap" width="200" height="200" aria-label="城市小地图：显示你的位置、步行警员、警车、可驾驶车辆和藏身处"></canvas>
       <div class="mini-legend">
         <span><i class="legend-dot you"></i>你</span>
         <span><i class="legend-dot cop"></i>警员</span>
+        <span><i class="legend-car policecar"></i>警车</span>
+        <span><i class="legend-car vehicle"></i>车辆</span>
         <span><i class="legend-dot safe"></i>藏身处</span>
       </div>
     </section>
@@ -990,13 +1105,14 @@ kbd {
     <div class="start-wrap">
       <div class="start-card">
         <div class="hero">
-          <div class="kicker"><span class="kicker-dot"></span>MIDNIGHT IN NEON CITY</div>
+          <div class="kicker"><span class="kicker-dot"></span>MIDNIGHT IN NEON CITY · 2.0</div>
           <h1 class="logo" id="gameTitle"><span class="logo-cn">霓虹追缉</span><span class="logo-en">NEON HEIST</span></h1>
           <p class="lede">今晚，整座夜猫城都是你的提款机。<br><span>直到警笛响起。</span></p>
           <div class="chips" aria-label="游戏特点">
             <span><b>2000 × 2000</b> 开放街区</span>
             <span><b>5 ★</b> 通缉等级</span>
             <span><b>4</b> 处藏身绿洲</span>
+            <span><b>6</b> 辆可驾驶车</span>
           </div>
         </div>
 
@@ -1019,15 +1135,19 @@ kbd {
               <span class="step-no">04</span>
               <div><h3>逃命 <small>SURVIVE</small></h3><p>星越多，警员<strong>越多、追得越凶</strong>。被警员碰到或近身，<span class="nb">立即逮捕</span>。</p></div>
             </li>
+            <li class="step">
+              <span class="step-no">05</span>
+              <div><h3>驾驶 <small>DRIVE</small></h3><p>靠近车按 <kbd>E</kbd> 上车：<kbd>W</kbd>/<kbd>S</kbd> 油门刹车倒车，<kbd>A</kbd>/<kbd>D</kbd> 转向，<kbd>Shift</kbd> 手刹甩尾。低速再按 <kbd>E</kbd> 下车；3★ 起警车会追上来。</p></div>
+            </li>
           </ol>
         </div>
 
         <div class="start-cta">
           <button class="btn btn-primary" id="startBtn" type="button"><span>开始行动</span><kbd class="btn-key">ENTER</kbd></button>
-          <p class="cta-note">抢一轮就收手，还是把夜猫城掏空？<b>每次得手都会招来更多警员</b>，记得先看好最近的藏身处。</p>
+          <p class="cta-note">抢一轮就收手，还是开辆车把夜猫城掏空？<b>每次得手都会招来更多警员，3★ 起还有警车追捕</b>。想进藏身处消星，记得先下车。</p>
         </div>
       </div>
-      <div class="start-footer">单文件 · 零依赖 · 纯 Canvas 2D &nbsp;|&nbsp; P 暂停 · M 静音</div>
+      <div class="start-footer">单文件 · 零依赖 · 纯 Canvas 2D · 2.0 车辆追缉 &nbsp;|&nbsp; P 暂停 · M 静音</div>
     </div>
   </div>
 

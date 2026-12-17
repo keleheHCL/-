@@ -103,6 +103,66 @@ const NAV_CELLS = NAV_COLS * NAV_ROWS;
 const NAV_CLEARANCE = 15;
 const NAV_REBUILD_INTERVAL = 0.18;
 
+/* ---------------- 2.0 车辆系统数值（全部集中在这里） ----------------
+   单位说明：位置 px，速度 px/s，加速度 px/s²，转向/角速度 rad/s。
+   HUD 的 km/h 仅用 VEHICLE_KMH_FACTOR 做显示换算，物理始终用 px/s。
+   车型区分：轿车均衡、跑车快但高速更滑更灵敏、厢式车慢且稳但体积大。 */
+const VEHICLE_KMH_FACTOR = 0.36;       // 300 px/s → 108 km/h，390 → 140 km/h，240 → 86 km/h
+const CAR_ENTER_RANGE = 48;            // 玩家中心到车身（OBB）多近可以按 E 上车
+const CAR_EXIT_MAX_SPEED = 45;         // 车速高于此值禁止下车（px/s）
+const CAR_EXIT_SIDE_GAP = 5;           // 下车时额外留出的安全间隙
+const CAR_EXIT_CHECK_RADIUS = PLAYER_RADIUS + 1;
+const CAR_STEP_MAX = 6;                // 碰撞子步：每个子步最多前进多少 px，防止高速穿墙
+const CAR_WORLD_PAD = 6;               // 车身边缘离地图外框的最小距离
+const CAR_HIT_NPC_SPEED = 35;          // 车撞到行人/警员的最小速度门槛
+const CAR_HIT_COOLDOWN = 0.8;          // 行人被同一辆车反复碰撞的冷却时间
+const CAR_COLLISION_CD = 0.16;         // 碰撞音效/火花的最小触发间隔
+const CAR_FOOT_ARREST_SPEED = 35;      // 车几乎停住时，步行警员可以拉开车门逮捕
+const CAR_FOOT_ARREST_PAD = 18;        // 步行警员到车身多近可以抓司机
+const POLICE_CAR_COUNT = [0, 0, 0, 1, 2, 3];            // 通缉 0~5★ 同时出动的警车数（3★ 起）
+const POLICE_CAR_MAX_SPEED = [0, 0, 0, 312, 342, 372];  // 各星警车极速 px/s：3★ 已快过普通轿车，5★ 逼近跑车（4/5★ 追得更凶）
+const POLICE_CAR_ACCEL = 228;          // 警车加速度 px/s²
+const POLICE_CAR_DIRECT_RANGE = 360;   // 直线视线下多近可以脱离路网直冲玩家车辆
+const POLICE_CAR_DIRECT_LOST = 460;    // 超过这个距离或丢失视线就回到路网导航
+const POLICE_CAR_ARRIVE = 92;          // 提前 92px 切换下一个节点；给转向响应留出余量，让警车在路口内画弧而不是到中心才硬拐
+const POLICE_CAR_NAV_INTERVAL = [0, 0, 0, 0.42, 0.3, 0.24]; // 通缉越高，重新规划路线越积极
+const CAR_PHYSICS_MAX_DT = 1 / 60;     // 物理单步积分上限：30fps 会拆成两个子步，与 60fps 结果对齐并防止失稳
+
+const VEHICLE_TYPES = {
+  sedan: {
+    key: 'sedan', label: '普通轿车',
+    maxSpeed: 300, accel: 195, reverseMax: 115, reverseAccel: 135, brake: 390,
+    halfLength: 28, halfWidth: 15,
+    maxSteer: 0.56, steerResponse: 8.5, turnRate: 2.3, highSpeedSteer: 0.44, steerEngageSpeed: 70,
+    grip: 6.8, highSpeedGrip: 0.80, handbrakeGrip: 1.45, handbrakeYaw: 1.22,
+    coastDrag: 0.8, rollResist: 34, handbrakeDrag: 0.5,
+  },
+  sports: {
+    key: 'sports', label: '跑车',
+    maxSpeed: 390, accel: 265, reverseMax: 130, reverseAccel: 150, brake: 440,
+    halfLength: 30, halfWidth: 15,
+    maxSteer: 0.60, steerResponse: 9.5, turnRate: 2.55, highSpeedSteer: 0.40, steerEngageSpeed: 75,
+    grip: 5.8, highSpeedGrip: 0.66, handbrakeGrip: 1.15, handbrakeYaw: 1.30,
+    coastDrag: 0.7, rollResist: 30, handbrakeDrag: 0.42,
+  },
+  van: {
+    key: 'van', label: '厢式车',
+    maxSpeed: 240, accel: 122, reverseMax: 100, reverseAccel: 115, brake: 320,
+    halfLength: 32, halfWidth: 18,
+    maxSteer: 0.50, steerResponse: 6.4, turnRate: 1.72, highSpeedSteer: 0.50, steerEngageSpeed: 65,
+    grip: 7.8, highSpeedGrip: 0.90, handbrakeGrip: 1.70, handbrakeYaw: 1.12,
+    coastDrag: 0.95, rollResist: 38, handbrakeDrag: 0.6,
+  },
+  police: {
+    key: 'police', label: '警车',
+    maxSpeed: 300, accel: POLICE_CAR_ACCEL, reverseMax: 115, reverseAccel: 145, brake: 420,
+    halfLength: 29, halfWidth: 15.5,
+    maxSteer: 0.55, steerResponse: 9.0, turnRate: 2.4, highSpeedSteer: 0.46, steerEngageSpeed: 70,
+    grip: 7.4, highSpeedGrip: 0.84, handbrakeGrip: 1.70, handbrakeYaw: 1.12,
+    coastDrag: 0.85, rollResist: 36, handbrakeDrag: 0.55,
+  },
+};
+
 /* ---------------- 配色 ---------------- */
 const NEON = {
   pink: '#ff6ea9',

@@ -320,6 +320,8 @@ kbd {
 .context-prompt.safe .key { background: linear-gradient(135deg, #8af2c1, #4cd999); color: #082016; }
 .context-prompt.empty { border-color: rgba(255, 255, 255, 0.14); color: #b8bdd2; }
 .context-prompt.empty .key { background: rgba(255, 255, 255, 0.13); box-shadow: none; color: #dfe2f0; }
+.context-prompt.drive { border-color: rgba(88, 238, 225, 0.50); color: #dffcff; }
+.context-prompt.drive .key { background: linear-gradient(135deg, #8ef4f0, #44d4cb); color: #072124; }
 .prompt-bar {
   width: 62px;
   height: 4px;
@@ -337,6 +339,69 @@ kbd {
   transform: scaleX(0);
   transform-origin: left center;
 }
+
+/* 2.0：驾驶状态 HUD（底部中央；停车/步行时隐藏，不与现金、通缉、小地图重叠） */
+.drive-hud {
+  position: absolute;
+  left: 50%;
+  bottom: 24px;
+  z-index: 3;
+  width: max-content;
+  min-width: 348px;
+  max-width: min(462px, calc(100vw - 500px));
+  padding: 11px 16px 10px;
+  border-color: rgba(88, 238, 225, 0.28);
+  background: linear-gradient(145deg, rgba(12, 22, 40, 0.93), rgba(8, 12, 26, 0.92));
+  opacity: 0;
+  visibility: hidden;
+  transform: translate(-50%, 10px);
+  transition: opacity 0.2s ease, transform 0.2s ease, visibility 0.2s ease, border-color 0.2s ease;
+  pointer-events: none;
+}
+#game[data-driving="true"] .drive-hud { opacity: 1; visibility: visible; transform: translate(-50%, 0); }
+#game[data-driving="true"] .controls-hint,
+#game[data-driving="true"] .context-prompt { opacity: 0 !important; visibility: hidden !important; }
+#game[data-state="menu"] .drive-hud,
+#game[data-state="over"] .drive-hud { opacity: 0 !important; visibility: hidden !important; }
+.drive-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.drive-badge {
+  flex: 0 0 auto;
+  padding: 2px 6px;
+  border: 1px solid rgba(88, 238, 225, 0.35);
+  border-radius: 5px;
+  background: rgba(88, 238, 225, 0.12);
+  color: var(--cyan);
+  font: 700 9px var(--font-mono);
+  letter-spacing: 0.09em;
+}
+#driveName { color: #fff4dd; font-size: 15px; font-weight: 800; letter-spacing: 0.04em; white-space: nowrap; }
+#driveType { margin-left: auto; color: var(--muted); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.drive-main { display: flex; align-items: baseline; gap: 5px; margin-top: 1px; }
+#driveSpeed {
+  color: #fff6df;
+  font: 900 34px/1.05 var(--font-display);
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 0 18px rgba(88, 238, 225, 0.2);
+}
+.drive-unit { color: var(--muted); font: 600 11px var(--font-mono); letter-spacing: 0.04em; }
+#driveState {
+  margin-left: auto;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--cyan);
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+}
+.drive-hud.is-drift #driveState { color: #241a12; background: linear-gradient(135deg, #ffd978, #ffb246); }
+.drive-hints { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 13px; margin-top: 6px; color: #c9cde0; font-size: 11px; line-height: 1.45; }
+.drive-hints span { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.drive-hints kbd { margin: 0 1px; padding: 1px 5px; min-width: 18px; border-radius: 5px; font-size: 9.5px; }
+.drive-warn { display: none; margin-top: 5px; color: #ffb6bd; font-size: 11.5px; font-weight: 700; line-height: 1.4; }
+.drive-hud.is-warn { border-color: rgba(255, 110, 120, 0.62); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.32), 0 0 22px rgba(255, 92, 121, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.06); }
+.drive-hud.is-warn .drive-warn { display: block; }
 
 /* 右下：小地图 */
 .minimap {
@@ -388,18 +453,29 @@ kbd {
 }
 .mini-legend {
   display: flex;
-  justify-content: space-between;
-  gap: 4px;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: 4px 6px;
   margin-top: 8px;
   color: var(--muted);
-  font-size: 10px;
+  font-size: 9.5px;
   white-space: nowrap;
 }
 .mini-legend span { display: inline-flex; align-items: center; gap: 4px; }
-.legend-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; }
+.legend-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; flex: 0 0 auto; }
 .legend-dot.you { background: var(--gold); box-shadow: 0 0 5px rgba(255, 209, 102, 0.6); }
 .legend-dot.cop { background: var(--red); }
 .legend-dot.safe { border-radius: 2px; background: var(--green); }
+.legend-car {
+  display: inline-block;
+  width: 8px;
+  height: 6px;
+  flex: 0 0 auto;
+  border: 1px solid rgba(255, 255, 255, 0.32);
+  border-radius: 2px;
+}
+.legend-car.vehicle { background: #5ef2e0; }
+.legend-car.policecar { background: linear-gradient(90deg, #ff5c79 50%, #55ceff 50%); }
 
 /* ---------- 顶部广播横幅 ---------- */
 .banner {
@@ -601,6 +677,7 @@ kbd {
 .step:nth-child(2) .step-no { color: var(--gold); }
 .step:nth-child(3) .step-no { color: var(--green); }
 .step:nth-child(4) .step-no { color: var(--cyan); }
+.step:nth-child(5) .step-no { color: var(--orange); }
 .step h3 {
   display: flex;
   align-items: baseline;
@@ -864,6 +941,9 @@ kbd {
   /* 平板宽度下把提示靠左，避开右下角的小地图 */
   .context-prompt { left: 24px; right: auto; bottom: 24px; max-width: calc(100vw - 300px); transform: translateY(8px); font-size: 13px; }
   .context-prompt.visible { transform: translateY(0); }
+  /* 平板宽度：驾驶 HUD 靠左，给右下角小地图让位 */
+  .drive-hud { left: 24px; bottom: 24px; width: min(360px, calc(100vw - 300px)); min-width: 0; max-width: calc(100vw - 300px); transform: translateY(8px); }
+  #game[data-driving="true"] .drive-hud { transform: translateY(0); }
   .wanted { min-width: 270px; }
 }
 @media (max-width: 680px) {
@@ -888,6 +968,19 @@ kbd {
   .context-prompt.visible { transform: translateY(0); }
   .context-prompt .key { min-width: 36px; padding: 3px 7px; font-size: 9px; flex: 0 0 auto; }
   .prompt-bar { display: none; }
+  /* 窄屏：驾驶 HUD 塞进左下角、小地图左侧的空位，绝不压在右下角小地图上 */
+  .drive-hud { left: 12px; right: 172px; bottom: 12px; width: auto; min-width: 0; max-width: none; padding: 9px 10px 8px; border-radius: 15px; }
+  .drive-badge { padding: 1px 4px; font-size: 8px; }
+  #driveName { font-size: 12.5px; }
+  #driveType { display: none; }
+  .drive-main { margin-top: 2px; gap: 3px; }
+  #driveSpeed { font-size: 25px; }
+  .drive-unit { font-size: 9px; }
+  #driveState { padding: 2px 6px; font-size: 9.5px; }
+  .drive-hints { gap: 3px 7px; margin-top: 4px; font-size: 9.5px; }
+  .drive-hints kbd { min-width: 15px; padding: 0 4px; font-size: 8.5px; }
+  .drive-keys { display: none !important; }
+  .drive-warn { margin-top: 3px; font-size: 9.5px; }
   .banner { top: 106px; min-width: 0; width: max-content; max-width: calc(100vw - 24px); padding: 8px 18px 9px; }
   .banner strong { font-size: 14px; }
   .banner span { font-size: 11px; }
@@ -963,8 +1056,28 @@ kbd {
     <div class="controls-hint" aria-label="操作提示">
       <span><kbd>WASD</kbd> 移动</span>
       <span><kbd>SPACE</kbd> 抢钱</span>
+      <span><kbd>E</kbd> 上下车</span>
       <span><kbd>P</kbd> 暂停</span>
     </div>
+
+    <!-- 2.0：驾驶状态 HUD（步行时隐藏，由 #game[data-driving="true"] 控制） -->
+    <section class="hud-card drive-hud" id="driveHud" aria-label="驾驶状态">
+      <div class="drive-head">
+        <span class="drive-badge">DRIVE</span>
+        <strong id="driveName">落日橘</strong>
+        <span id="driveType">普通轿车</span>
+      </div>
+      <div class="drive-main">
+        <span id="driveSpeed">0</span><span class="drive-unit">km/h</span>
+        <span id="driveState" aria-live="off">驻车</span>
+      </div>
+      <div class="drive-hints">
+        <span>按 <kbd>E</kbd> 下车</span>
+        <span>按住 <kbd>SHIFT</kbd> 手刹漂移</span>
+        <span class="drive-keys"><kbd>W</kbd><kbd>S</kbd> 油门 / 刹车倒车 · <kbd>A</kbd><kbd>D</kbd> 转向</span>
+      </div>
+      <div class="drive-warn" id="driveWarn" role="status"></div>
+    </section>
 
     <div class="context-prompt" id="prompt" role="status" aria-live="polite"></div>
 
@@ -973,10 +1086,12 @@ kbd {
         <div class="mini-title">夜猫城<small>NIGHT CITY · MAP</small></div>
         <div class="mini-tag">2000²</div>
       </div>
-      <canvas id="miniMap" width="200" height="200" aria-label="城市小地图：显示你的位置、警员和藏身处"></canvas>
+      <canvas id="miniMap" width="200" height="200" aria-label="城市小地图：显示你的位置、步行警员、警车、可驾驶车辆和藏身处"></canvas>
       <div class="mini-legend">
         <span><i class="legend-dot you"></i>你</span>
         <span><i class="legend-dot cop"></i>警员</span>
+        <span><i class="legend-car policecar"></i>警车</span>
+        <span><i class="legend-car vehicle"></i>车辆</span>
         <span><i class="legend-dot safe"></i>藏身处</span>
       </div>
     </section>
@@ -990,13 +1105,14 @@ kbd {
     <div class="start-wrap">
       <div class="start-card">
         <div class="hero">
-          <div class="kicker"><span class="kicker-dot"></span>MIDNIGHT IN NEON CITY</div>
+          <div class="kicker"><span class="kicker-dot"></span>MIDNIGHT IN NEON CITY · 2.0</div>
           <h1 class="logo" id="gameTitle"><span class="logo-cn">霓虹追缉</span><span class="logo-en">NEON HEIST</span></h1>
           <p class="lede">今晚，整座夜猫城都是你的提款机。<br><span>直到警笛响起。</span></p>
           <div class="chips" aria-label="游戏特点">
             <span><b>2000 × 2000</b> 开放街区</span>
             <span><b>5 ★</b> 通缉等级</span>
             <span><b>4</b> 处藏身绿洲</span>
+            <span><b>6</b> 辆可驾驶车</span>
           </div>
         </div>
 
@@ -1019,15 +1135,19 @@ kbd {
               <span class="step-no">04</span>
               <div><h3>逃命 <small>SURVIVE</small></h3><p>星越多，警员<strong>越多、追得越凶</strong>。被警员碰到或近身，<span class="nb">立即逮捕</span>。</p></div>
             </li>
+            <li class="step">
+              <span class="step-no">05</span>
+              <div><h3>驾驶 <small>DRIVE</small></h3><p>靠近车按 <kbd>E</kbd> 上车：<kbd>W</kbd>/<kbd>S</kbd> 油门刹车倒车，<kbd>A</kbd>/<kbd>D</kbd> 转向，<kbd>Shift</kbd> 手刹甩尾。低速再按 <kbd>E</kbd> 下车；3★ 起警车会追上来。</p></div>
+            </li>
           </ol>
         </div>
 
         <div class="start-cta">
           <button class="btn btn-primary" id="startBtn" type="button"><span>开始行动</span><kbd class="btn-key">ENTER</kbd></button>
-          <p class="cta-note">抢一轮就收手，还是把夜猫城掏空？<b>每次得手都会招来更多警员</b>，记得先看好最近的藏身处。</p>
+          <p class="cta-note">抢一轮就收手，还是开辆车把夜猫城掏空？<b>每次得手都会招来更多警员，3★ 起还有警车追捕</b>。想进藏身处消星，记得先下车。</p>
         </div>
       </div>
-      <div class="start-footer">单文件 · 零依赖 · 纯 Canvas 2D &nbsp;|&nbsp; P 暂停 · M 静音</div>
+      <div class="start-footer">单文件 · 零依赖 · 纯 Canvas 2D · 2.0 车辆追缉 &nbsp;|&nbsp; P 暂停 · M 静音</div>
     </div>
   </div>
 
@@ -1179,6 +1299,66 @@ const NAV_ROWS = Math.ceil(WORLD.h / NAV_GRID);
 const NAV_CELLS = NAV_COLS * NAV_ROWS;
 const NAV_CLEARANCE = 15;
 const NAV_REBUILD_INTERVAL = 0.18;
+
+/* ---------------- 2.0 车辆系统数值（全部集中在这里） ----------------
+   单位说明：位置 px，速度 px/s，加速度 px/s²，转向/角速度 rad/s。
+   HUD 的 km/h 仅用 VEHICLE_KMH_FACTOR 做显示换算，物理始终用 px/s。
+   车型区分：轿车均衡、跑车快但高速更滑更灵敏、厢式车慢且稳但体积大。 */
+const VEHICLE_KMH_FACTOR = 0.36;       // 300 px/s → 108 km/h，390 → 140 km/h，240 → 86 km/h
+const CAR_ENTER_RANGE = 48;            // 玩家中心到车身（OBB）多近可以按 E 上车
+const CAR_EXIT_MAX_SPEED = 45;         // 车速高于此值禁止下车（px/s）
+const CAR_EXIT_SIDE_GAP = 5;           // 下车时额外留出的安全间隙
+const CAR_EXIT_CHECK_RADIUS = PLAYER_RADIUS + 1;
+const CAR_STEP_MAX = 6;                // 碰撞子步：每个子步最多前进多少 px，防止高速穿墙
+const CAR_WORLD_PAD = 6;               // 车身边缘离地图外框的最小距离
+const CAR_HIT_NPC_SPEED = 35;          // 车撞到行人/警员的最小速度门槛
+const CAR_HIT_COOLDOWN = 0.8;          // 行人被同一辆车反复碰撞的冷却时间
+const CAR_COLLISION_CD = 0.16;         // 碰撞音效/火花的最小触发间隔
+const CAR_FOOT_ARREST_SPEED = 35;      // 车几乎停住时，步行警员可以拉开车门逮捕
+const CAR_FOOT_ARREST_PAD = 18;        // 步行警员到车身多近可以抓司机
+const POLICE_CAR_COUNT = [0, 0, 0, 1, 2, 3];            // 通缉 0~5★ 同时出动的警车数（3★ 起）
+const POLICE_CAR_MAX_SPEED = [0, 0, 0, 312, 342, 372];  // 各星警车极速 px/s：3★ 已快过普通轿车，5★ 逼近跑车（4/5★ 追得更凶）
+const POLICE_CAR_ACCEL = 228;          // 警车加速度 px/s²
+const POLICE_CAR_DIRECT_RANGE = 360;   // 直线视线下多近可以脱离路网直冲玩家车辆
+const POLICE_CAR_DIRECT_LOST = 460;    // 超过这个距离或丢失视线就回到路网导航
+const POLICE_CAR_ARRIVE = 92;          // 提前 92px 切换下一个节点；给转向响应留出余量，让警车在路口内画弧而不是到中心才硬拐
+const POLICE_CAR_NAV_INTERVAL = [0, 0, 0, 0.42, 0.3, 0.24]; // 通缉越高，重新规划路线越积极
+const CAR_PHYSICS_MAX_DT = 1 / 60;     // 物理单步积分上限：30fps 会拆成两个子步，与 60fps 结果对齐并防止失稳
+
+const VEHICLE_TYPES = {
+  sedan: {
+    key: 'sedan', label: '普通轿车',
+    maxSpeed: 300, accel: 195, reverseMax: 115, reverseAccel: 135, brake: 390,
+    halfLength: 28, halfWidth: 15,
+    maxSteer: 0.56, steerResponse: 8.5, turnRate: 2.3, highSpeedSteer: 0.44, steerEngageSpeed: 70,
+    grip: 6.8, highSpeedGrip: 0.80, handbrakeGrip: 1.45, handbrakeYaw: 1.22,
+    coastDrag: 0.8, rollResist: 34, handbrakeDrag: 0.5,
+  },
+  sports: {
+    key: 'sports', label: '跑车',
+    maxSpeed: 390, accel: 265, reverseMax: 130, reverseAccel: 150, brake: 440,
+    halfLength: 30, halfWidth: 15,
+    maxSteer: 0.60, steerResponse: 9.5, turnRate: 2.55, highSpeedSteer: 0.40, steerEngageSpeed: 75,
+    grip: 5.8, highSpeedGrip: 0.66, handbrakeGrip: 1.15, handbrakeYaw: 1.30,
+    coastDrag: 0.7, rollResist: 30, handbrakeDrag: 0.42,
+  },
+  van: {
+    key: 'van', label: '厢式车',
+    maxSpeed: 240, accel: 122, reverseMax: 100, reverseAccel: 115, brake: 320,
+    halfLength: 32, halfWidth: 18,
+    maxSteer: 0.50, steerResponse: 6.4, turnRate: 1.72, highSpeedSteer: 0.50, steerEngageSpeed: 65,
+    grip: 7.8, highSpeedGrip: 0.90, handbrakeGrip: 1.70, handbrakeYaw: 1.12,
+    coastDrag: 0.95, rollResist: 38, handbrakeDrag: 0.6,
+  },
+  police: {
+    key: 'police', label: '警车',
+    maxSpeed: 300, accel: POLICE_CAR_ACCEL, reverseMax: 115, reverseAccel: 145, brake: 420,
+    halfLength: 29, halfWidth: 15.5,
+    maxSteer: 0.55, steerResponse: 9.0, turnRate: 2.4, highSpeedSteer: 0.46, steerEngageSpeed: 70,
+    grip: 7.4, highSpeedGrip: 0.84, handbrakeGrip: 1.70, handbrakeYaw: 1.12,
+    coastDrag: 0.85, rollResist: 36, handbrakeDrag: 0.55,
+  },
+};
 
 /* ---------------- 配色 ---------------- */
 const NEON = {
@@ -1402,9 +1582,9 @@ addB(1860, 1676, 126, 104, 'copper', 'warehouse');
 addB(1676, 1840, 114, 146, 'brick', 'warehouse');
 addB(1830, 1800, 156, 186, 'slate', 'warehouse', '夜航船坞', GOLD);
 
-/* 街边停放的一辆待修小车（也是实体障碍物，不能穿过去） */
-const CARS = [{ x: 532, y: 1030, w: 32, h: 64, color: '#e36d5b' }];
-const OBSTACLES = buildings.concat(CARS);
+/* 2.0：街上的汽车已经升级为动态实体（见 30-entities.js 的 DRIVABLE_CAR_SPAWNS），
+   不再烘焙进静态地图。建筑仍是步行/警员/静态碰撞的唯一来源；车辆碰撞由 OBB 专管。 */
+const OBSTACLES = buildings;
 
 /* ---------------- 碰撞：圆 vs 矩形 ---------------- */
 function hitsObstacle(x, y, r) {
@@ -1520,6 +1700,153 @@ function rebuildFlow(px, py) {
     }
   }
   flowAge = 0;
+}
+
+/* ============================================================
+   2.0 车辆几何与碰撞：旋转矩形（OBB）
+   ------------------------------------------------------------
+   车辆用真实朝向的旋转矩形做碰撞，不用小圆去拼车身：
+     - 车身 vs 建筑/藏身处 AABB：SAT（分离轴）4 条轴，精确、不会穿角
+     - 车身 vs 车身：SAT 4 条轴（两车各两条局部轴）
+     - 车身 vs 行人/警员：圆 vs OBB 最近点
+   高速穿墙靠「子步进」解决：将每帧位移切成每段最多 CAR_STEP_MAX px 的小段，
+   每小段都检查碰撞，只有无碰撞的位置才提交，因此车永远不会卡进建筑内部。
+   ============================================================ */
+
+function obbHitsAABB(x, y, angle, hl, hw, rect, pad = 0) {
+  const ca = Math.cos(angle), sa = Math.sin(angle);
+  const Rhl = hl + pad, Rhw = hw + pad;
+  // 先用世界 X/Y 轴（AABB 的两条轴）快速排除；这同时就是 SAT 的 x/y 轴测试
+  const ex = Math.abs(ca) * Rhl + Math.abs(sa) * Rhw;
+  const ey = Math.abs(sa) * Rhl + Math.abs(ca) * Rhw;
+  const bx = rect.x + rect.w / 2, by = rect.y + rect.h / 2, bhx = rect.w / 2, bhy = rect.h / 2;
+  const dx = x - bx, dy = y - by;
+  if (Math.abs(dx) > ex + bhx || Math.abs(dy) > ey + bhy) return false;
+  // 再测试 OBB 的两条局部轴：X 轴 (ca,sa) 与 Y 轴 (-sa,ca)
+  let dist = Math.abs(dx * ca + dy * sa);
+  let other = bhx * Math.abs(ca) + bhy * Math.abs(sa);
+  if (dist > Rhl + other) return false;
+  dist = Math.abs(-dx * sa + dy * ca);
+  other = bhx * Math.abs(sa) + bhy * Math.abs(ca);
+  if (dist > Rhw + other) return false;
+  return true;
+}
+
+/** 两个旋转矩形（车辆）的 SAT 碰撞；pad 可让判定提前/宽松（用于警车贴近逮捕判定） */
+function obbHitsOBB(a, b, pad = 0) {
+  const ac = Math.cos(a.angle), as = Math.sin(a.angle);
+  const bc = Math.cos(b.angle), bs = Math.sin(b.angle);
+  const ahl = a.spec.halfLength + pad, ahw = a.spec.halfWidth + pad;
+  const bhl = b.spec.halfLength + pad, bhw = b.spec.halfWidth + pad;
+  const dx = b.x - a.x, dy = b.y - a.y;
+  // 四根候选轴：a的X/a的Y/b的X/b的Y
+  const axes = [[ac, as], [-as, ac], [bc, bs], [-bs, bc]];
+  for (let i = 0; i < 4; i++) {
+    const nx = axes[i][0], ny = axes[i][1];
+    const dist = Math.abs(dx * nx + dy * ny);
+    const ra = ahl * Math.abs(ac * nx + as * ny) + ahw * Math.abs(-as * nx + ac * ny);
+    const rb = bhl * Math.abs(bc * nx + bs * ny) + bhw * Math.abs(-bs * nx + bc * ny);
+    if (dist > ra + rb) return false;
+  }
+  return true;
+}
+
+/** 点/圆到车辆旋转矩形的最近距离（用于 E 上车交互、上下车落点与碰撞反馈） */
+function circleHitsOBB(px, py, r, x, y, angle, hl, hw) {
+  const ca = Math.cos(angle), sa = Math.sin(angle);
+  const dx = px - x, dy = py - y;
+  const lx = dx * ca + dy * sa;
+  const ly = -dx * sa + dy * ca;
+  const qx = clamp(lx, -hl, hl), qy = clamp(ly, -hw, hw);
+  return dist2(lx, ly, qx, qy) < r * r;
+}
+function pointToOBB(px, py, x, y, angle, hl, hw) {
+  const ca = Math.cos(angle), sa = Math.sin(angle);
+  const dx = px - x, dy = py - y;
+  const lx = dx * ca + dy * sa;
+  const ly = -dx * sa + dy * ca;
+  const qx = clamp(lx, -hl, hl), qy = clamp(ly, -hw, hw);
+  return { dist: Math.hypot(lx - qx, ly - qy), nx: (lx - qx) * ca + (ly - qy) * -sa, ny: (lx - qx) * sa + (ly - qy) * ca };
+}
+function pointHitsCar(px, py, r, car) {
+  return circleHitsOBB(px, py, r, car.x, car.y, car.angle, car.spec.halfLength, car.spec.halfWidth);
+}
+
+/** 车辆是否碰到任何建筑或藏身处（藏身处对车等于一堵墙：车不能开进去获得保护） */
+function vehicleHitsStatic(car, x = car.x, y = car.y, angle = car.angle) {
+  const hl = car.spec.halfLength, hw = car.spec.halfWidth;
+  // 地图边界：用 OBB 在世界轴上的投影半径夹取，保证车身整体留在图内
+  const ca = Math.cos(angle), sa = Math.sin(angle);
+  const ex = Math.abs(ca) * hl + Math.abs(sa) * hw;
+  const ey = Math.abs(sa) * hl + Math.abs(ca) * hw;
+  if (x - ex < CAR_WORLD_PAD || x + ex > WORLD.w - CAR_WORLD_PAD) return true;
+  if (y - ey < CAR_WORLD_PAD || y + ey > WORLD.h - CAR_WORLD_PAD) return true;
+  for (let i = 0; i < buildings.length; i++) {
+    const b = buildings[i];
+    // 便宜的包围盒粗筛再上 SAT
+    if (x + ex < b.x || x - ex > b.x + b.w || y + ey < b.y || y - ey > b.y + b.h) continue;
+    if (obbHitsAABB(x, y, angle, hl, hw, b)) return true;
+  }
+  for (let i = 0; i < HIDEOUTS.length; i++) {
+    if (obbHitsAABB(x, y, angle, hl, hw, HIDEOUTS[i])) return true;
+  }
+  return false;
+}
+
+/* ---------------- 2.0 车辆道路导航图 ----------------
+   城市有 4×4 = 16 个主干道交叉口；把交叉口作为节点、相邻交叉口之间的路段作为边，
+   得到一张 16 节点、24 条边的无向路网。警车沿这张路网用 Dijkstra 规划路线，
+   再配合车辆转向物理沿路口的中心点行驶；只有在玩家车辆附近且视线无遮挡时才直线冲刺。
+   道路中心线天然避开 NPC 人行路线与初始停靠的车辆；玩家把车停在路中时，
+   警车会以碰撞/追逐方式处理（玩家留在车里会被碰到，弃车后警车则会忽略空车继续赶路）。 */
+const ROAD_NODES = [];
+for (let r = 0; r < 4; r++) {
+  for (let c = 0; c < 4; c++) ROAD_NODES.push({ id: r * 4 + c, r, c, x: ROADS[c], y: ROADS[r] });
+}
+const ROAD_ADJ = ROAD_NODES.map(node => {
+  const out = [];
+  if (node.r > 0) out.push(node.id - 4);
+  if (node.r < 3) out.push(node.id + 4);
+  if (node.c > 0) out.push(node.id - 1);
+  if (node.c < 3) out.push(node.id + 1);
+  return out;
+});
+
+function closestRoadNode(x, y) {
+  let best = 0, bd = Infinity;
+  for (const n of ROAD_NODES) {
+    const d = dist2(x, y, n.x, n.y);
+    if (d < bd) { bd = d; best = n.id; }
+  }
+  return best;
+}
+
+/** 16 节点路网上的 Dijkstra；返回从 startId 之后到 targetId 的节点序列（不含起点） */
+function findRoadPath(startId, targetId) {
+  if (startId === targetId) return [];
+  const n = ROAD_NODES.length;
+  const dist = new Array(n).fill(Infinity), prev = new Array(n).fill(-1), done = new Array(n).fill(false);
+  dist[startId] = 0;
+  for (let k = 0; k < n; k++) {
+    let u = -1, ud = Infinity;
+    for (let i = 0; i < n; i++) if (!done[i] && dist[i] < ud) { ud = dist[i]; u = i; }
+    if (u < 0) break;
+    done[u] = true;
+    if (u === targetId) break;
+    for (const v of ROAD_ADJ[u]) {
+      const w = Math.hypot(ROAD_NODES[u].x - ROAD_NODES[v].x, ROAD_NODES[u].y - ROAD_NODES[v].y);
+      const nd = dist[u] + w;
+      if (nd < dist[v]) { dist[v] = nd; prev[v] = u; }
+    }
+  }
+  if (prev[targetId] === -1) return [];
+  const path = [];
+  for (let cur = targetId; cur !== startId; cur = prev[cur]) {
+    path.push(cur);
+    if (cur === -1) return [];
+  }
+  path.reverse();
+  return path;
 }
 
 
@@ -2227,33 +2554,8 @@ function drawBuildings(c) {
   for (const b of buildings) drawBuilding(c, b);
 }
 
-function drawStaticCars(c) {
-  for (const car of CARS) {
-    const { x, y, w, h } = car;
-    c.save();
-    c.fillStyle = 'rgba(3, 6, 14, 0.42)'; rrPath(c, x + 4, y + 6, w, h, 10); c.fill();
-    // 轮胎
-    c.fillStyle = '#11131f';
-    rrPath(c, x - 2.2, y + 9, 5, 13, 2); c.fill(); rrPath(c, x + w - 2.8, y + 9, 5, 13, 2); c.fill();
-    rrPath(c, x - 2.2, y + h - 22, 5, 13, 2); c.fill(); rrPath(c, x + w - 2.8, y + h - 22, 5, 13, 2); c.fill();
-    // 车身
-    const cg = c.createLinearGradient(x, y, x + w, y);
-    cg.addColorStop(0, '#f18d76'); cg.addColorStop(0.5, car.color); cg.addColorStop(1, '#b74a47');
-    c.fillStyle = cg; rrPath(c, x, y, w, h, 10); c.fill();
-    c.strokeStyle = 'rgba(25, 15, 24, 0.75)'; c.lineWidth = 1.5; c.stroke();
-    c.fillStyle = 'rgba(255,255,255,0.22)'; rrPath(c, x + 3, y + 2, w - 6, 2.2, 1.1); c.fill();
-    // 挡风玻璃、车顶、后窗
-    c.fillStyle = '#17293d'; rrPath(c, x + 4.5, y + 10, w - 9, 11, 4); c.fill();
-    c.fillStyle = 'rgba(137, 212, 232, 0.35)'; rrPath(c, x + 6, y + 11.5, w - 12, 3, 1.5); c.fill();
-    c.fillStyle = '#263a50'; rrPath(c, x + 4, y + 22, w - 8, 25, 4); c.fill();
-    c.fillStyle = 'rgba(233, 241, 250, 0.38)'; c.fillRect(x + w / 2 - 1.4, y + 5, 2.8, 12); c.fillRect(x + w / 2 - 1.4, y + 24, 2.8, 21);
-    c.fillStyle = '#17293d'; rrPath(c, x + 4.5, y + h - 16, w - 9, 8.5, 3); c.fill();
-    // 车灯
-    c.fillStyle = '#fff0b8'; rrPath(c, x + 3, y + h - 4.5, 6, 3.2, 1.5); c.fill(); rrPath(c, x + w - 9, y + h - 4.5, 6, 3.2, 1.5); c.fill();
-    c.fillStyle = '#ff5a6e'; rrPath(c, x + 3, y + 1.3, 6, 2.6, 1.2); c.fill(); rrPath(c, x + w - 9, y + 1.3, 6, 2.6, 1.2); c.fill();
-    c.restore();
-  }
-}
+/* 2.0：道路上的汽车全部改为每帧动态绘制的可驾驶实体（见 50-render.js 的 drawVehicle），
+   不再烘焙到静态城市贴图中。 */
 
 /* ---------------- 树、灌木、长椅 ---------------- */
 const TREE_SPOTS = [
@@ -2385,7 +2687,6 @@ function buildWorld() {
   drawCourtyardDecals(worldCtx);
   drawHideoutGrounds(worldCtx);
   drawBuildings(worldCtx);
-  drawStaticCars(worldCtx);
   drawParkGreenery(worldCtx);
   drawStreetLamps(worldCtx);
   drawWorldEdge(worldCtx);
@@ -2429,6 +2730,16 @@ const game = {
   flowPlayerKey: '',
   muted: false,
   arrestingCop: null,
+  // ---- 2.0 车辆状态 ----
+  cars: [],                // 可驾驶的民用车辆（动态实体）
+  policeCars: [],          // 警车（独立 AI，和步行 cops 分开管理）
+  nextVehicleId: 1,
+  drivingCarId: null,      // 玩家正在驾驶的车辆 id；null = 步行
+  promptCar: null,         // 当前提示可上的车辆
+  driveWarn: '',           // 驾驶 HUD 的临时警告，例如“车速太快”
+  driveWarnUntil: 0,
+  driveState: '驻车',
+  sirenCar: null,          // 当前用于警笛声道的最近警车
 };
 
 /* ---------------- 路线（折线）采样 ---------------- */
@@ -2538,6 +2849,63 @@ function createNpcs() {
   return npcs;
 }
 
+/* ---------------- 2.0 车辆工厂 ----------------
+   六辆可驾驶车的位置都经过挑选：
+     - 落日橘：升级后的原车库待修车（街区内部的可达庭院，从南侧开口可开回马路）
+     - 其余五辆停在远离 NPC 人行线的道路外侧车道，且不压到 16 个路口的中心线导航路径
+   x/y 是车辆旋转中心，angle 是车头朝向（0 = 向右 / 东）。 */
+const DRIVABLE_CAR_SPAWNS = [
+  { type: 'sedan',  name: '落日橘', color: '#e86b58', accent: '#ffe0c8', stripe: '#fff1df', x: 548,  y: 1062,   angle: Math.PI / 2 },
+  { type: 'sports', name: '午夜紫', color: '#7656e8', accent: '#e6d9ff', stripe: '#f5eeff', x: 190,  y: 804,    angle: 0 },
+  { type: 'van',    name: '薄荷糖', color: '#8ed8c8', accent: '#f2fff8', stripe: '#ffffff', x: 620,  y: 1644.5, angle: 0 },
+  { type: 'sports', name: '极光青', color: '#26bfc9', accent: '#deffff', stripe: '#ffffff', x: 606,  y: 314,    angle: Math.PI },
+  { type: 'sedan',  name: '雾港蓝', color: '#4c84d9', accent: '#cfe2ff', stripe: '#eaf1ff', x: 1642, y: 1786,   angle: -Math.PI / 2 },
+  { type: 'van',    name: '琥珀黄', color: '#e3a63e', accent: '#fff2c4', stripe: '#fff7d9', x: 317,  y: 1460,   angle: Math.PI / 2 },
+];
+
+function createVehicleBase(id, spec, opts) {
+  return {
+    id, kind: opts.kind || 'civilian', type: spec.key, spec,
+    name: opts.name || spec.label, color: opts.color || '#e86b58', accent: opts.accent || '#ffe0c8',
+    stripe: opts.stripe || '#ffffff',
+    x: opts.x, y: opts.y, angle: opts.angle || 0, vx: 0, vy: 0, speed: 0, forwardSpeed: 0,
+    maxSpeed: opts.maxSpeed || spec.maxSpeed,
+    steerAngle: 0, steerInput: 0, throttle: 0, handbrake: false,
+    driver: null, occupied: false,
+    wheelSpin: 0, lean: 0, collisionCd: 0, hitCd: 0, scrapeCd: 0, smokeTimer: 0,
+    lastImpact: 0, blocked: false, driftTimer: 0, lateralSpeed: 0, yawRate: 0,
+    prevHandbrake: false, accelSoundCd: 0, lastBlocker: null, exhaustTimer: 0,
+    seed: (id * 1.37 + (opts.x || 0) * 0.013) % TAU,
+  };
+}
+
+/** 每局开始时生成所有可驾驶车辆（重置车辆 = 全新对象，绝不残留上一局状态） */
+function createCars() {
+  return DRIVABLE_CAR_SPAWNS.map(spawn => {
+    const spec = VEHICLE_TYPES[spawn.type];
+    return createVehicleBase(game.nextVehicleId++, spec, {
+      kind: 'civilian', name: spawn.name, color: spawn.color, accent: spawn.accent, stripe: spawn.stripe,
+      x: spawn.x, y: spawn.y, angle: spawn.angle,
+    });
+  });
+}
+
+/** 警车基础实体；由 40-logic.js 的 spawnPoliceCar 摆到路网节点上并规划路线 */
+function createPoliceCarBase(x, y, angle, maxSpeed) {
+  const spec = VEHICLE_TYPES.police;
+  const car = createVehicleBase(game.nextVehicleId++, spec, {
+    kind: 'police', name: '巡逻警车', color: '#2d4a98', accent: '#eef4ff', stripe: '#ffffff',
+    x, y, angle, maxSpeed,
+  });
+  car.driver = 'ai';
+  car.status = 'chase';
+  car.fade = 1; car.retreatT = 0;
+  car.path = []; car.targetNode = -1; car.direct = false;
+  car.navTimer = 0; car.stuckT = 0; car.recoveryT = 0; car.reverseTimer = 0; car.lastNodeReached = -1;
+  car.aggro = 1;
+  return car;
+}
+
 /* ---------------- 警员工厂 ---------------- */
 function createCop(x, y, status, extras = {}) {
   const seed = (x * 0.0137 + y * 0.0271 + game.nextCopId * 1.71) % TAU;
@@ -2624,10 +2992,22 @@ function spawnPatrol(index) {
   return createCop(0, 0, 'patrol', { route, s: bestS, dir: index % 2 === 0 ? 1 : -1 });
 }
 
-/* ---------------- WebAudio 轻量合成音效（无外部音频） ---------------- */
+/* ---------------- WebAudio 轻量合成音效（无外部音频） ----------------
+   v1 的事件音都是临时建振荡器、播完即弃。
+   v2.0 的「引擎声」和「警笛声」是持续音，各只创建一组常驻节点（引擎 1 次 + 警笛 1 次），
+   之后每帧只 setTargetAtTime 改频率/音量，不再新建节点、不用 setInterval。
+   所有入口都先检查 muted；静音时持续音立即归零，新事件音直接跳过。 */
 const Sound = (() => {
   let ac = null;
   let muted = false;
+  let engineNodes = null;
+  let sirenNodes = null;
+  const debug = {
+    muted: false, loopsCreated: 0, mutedSkipped: 0,
+    engineActive: false, engineGain: 0, engineHz: 52,
+    sirenActive: false, sirenGain: 0,
+    events: { ui: 0, start: 0, enterCar: 0, exitCar: 0, engineStart: 0, accelerate: 0, collision: 0, handbrake: 0, deny: 0 },
+  };
 
   function ensure() {
     if (ac) {
@@ -2645,7 +3025,7 @@ const Sound = (() => {
   }
 
   function tone(freq, opts = {}) {
-    if (muted) return;
+    if (muted) { debug.mutedSkipped++; return; }
     const a = ensure();
     if (!a) return;
     try {
@@ -2664,12 +3044,114 @@ const Sound = (() => {
     } catch (err) { /* 音效失败不影响游戏 */ }
   }
 
+  function markEvent(name) {
+    if (muted) { debug.mutedSkipped++; return false; }
+    debug.events[name] = (debug.events[name] || 0) + 1;
+    return true;
+  }
+
+  /** 引擎常驻节点组：主锯齿波 + 低八度三角波 → 低通 → 主增益。只在第一次需要发声时创建 */
+  function initEngine(a) {
+    if (engineNodes || !a) return;
+    try {
+      const osc = a.createOscillator(); osc.type = 'sawtooth'; osc.frequency.value = 52;
+      const sub = a.createOscillator(); sub.type = 'triangle'; sub.frequency.value = 26;
+      const filter = a.createBiquadFilter(); filter.type = 'lowpass'; filter.frequency.value = 280; filter.Q.value = 0.8;
+      const subGain = a.createGain(); subGain.gain.value = 0.55;
+      const gain = a.createGain(); gain.gain.value = 0;
+      osc.connect(filter); sub.connect(subGain); subGain.connect(filter); filter.connect(gain); gain.connect(a.destination);
+      osc.start(); sub.start();
+      engineNodes = { osc, sub, filter, gain };
+      debug.loopsCreated++;
+    } catch (err) { engineNodes = null; }
+  }
+
+  /** 警笛常驻节点组：一个低频 LFO 调制一个锯齿/方波载波（单组节点，不按警车数量复制） */
+  function initSiren(a) {
+    if (sirenNodes || !a) return;
+    try {
+      const osc = a.createOscillator(); osc.type = 'sawtooth'; osc.frequency.value = 760;
+      const lfo = a.createOscillator(); lfo.type = 'triangle'; lfo.frequency.value = 1.6;
+      const lfoGain = a.createGain(); lfoGain.gain.value = 250;
+      const filter = a.createBiquadFilter(); filter.type = 'lowpass'; filter.frequency.value = 1700;
+      const gain = a.createGain(); gain.gain.value = 0;
+      lfo.connect(lfoGain); lfoGain.connect(osc.frequency);
+      osc.connect(filter); filter.connect(gain); gain.connect(a.destination);
+      osc.start(); lfo.start();
+      sirenNodes = { osc, lfo, filter, gain };
+      debug.loopsCreated++;
+    } catch (err) { sirenNodes = null; }
+  }
+
+  /** 每帧调用：rpm 0..1（由车速/档位算出），load 0..1（油门开度），active=是否在驾驶 */
+  function updateEngine(rpm, load, active) {
+    rpm = Number.isFinite(rpm) ? clamp(rpm, 0, 1) : 0;
+    load = Number.isFinite(load) ? clamp(load, 0, 1) : 0;
+    const audible = !!active && !muted;
+    debug.engineActive = audible;
+    debug.engineHz = 52 + rpm * 112 + load * 10;
+    const gainTarget = audible ? clamp(0.018 + rpm * 0.022 + load * 0.008, 0.015, 0.05) : 0;
+    debug.engineGain = gainTarget;
+    if (audible) { const a = ensure(); if (a) initEngine(a); }
+    if (!ac || !engineNodes) return;
+    try {
+      const t = ac.currentTime;
+      engineNodes.gain.gain.setTargetAtTime(gainTarget, t, audible ? 0.08 : 0.02);
+      engineNodes.osc.frequency.setTargetAtTime(debug.engineHz, t, 0.055);
+      engineNodes.sub.frequency.setTargetAtTime(debug.engineHz * 0.5, t, 0.055);
+      engineNodes.filter.frequency.setTargetAtTime(240 + rpm * 1150 + load * 180, t, 0.08);
+    } catch (err) { /* 忽略 */ }
+  }
+
+  /** 每帧调用：active=场上有活动警车，intensity 0..1（越近越响、闪得越快） */
+  function updateSiren(active, intensity = 0) {
+    intensity = Number.isFinite(intensity) ? clamp(intensity, 0, 1) : 0;
+    const audible = !!active && !muted;
+    debug.sirenActive = audible;
+    const gainTarget = audible ? clamp(0.007 + intensity * 0.017, 0.007, 0.024) : 0;
+    debug.sirenGain = gainTarget;
+    if (audible) { const a = ensure(); if (a) initSiren(a); }
+    if (!ac || !sirenNodes) return;
+    try {
+      const t = ac.currentTime;
+      sirenNodes.gain.gain.setTargetAtTime(gainTarget, t, audible ? 0.12 : 0.04);
+      sirenNodes.lfo.frequency.setTargetAtTime(1.25 + intensity * 0.65, t, 0.1);
+    } catch (err) { /* 忽略 */ }
+  }
+
+  /** 暂停/被捕/重开/静音时立即收起两条持续音，避免暂停或结算时还在响 */
+  function silenceLoops() {
+    debug.engineGain = 0; debug.sirenGain = 0;
+    debug.engineActive = false; debug.sirenActive = false;
+    if (!ac) return;
+    try {
+      const t = ac.currentTime;
+      if (engineNodes) { engineNodes.gain.gain.cancelScheduledValues(t); engineNodes.gain.gain.setValueAtTime(0, t); }
+      if (sirenNodes) { sirenNodes.gain.gain.cancelScheduledValues(t); sirenNodes.gain.gain.setValueAtTime(0, t); }
+    } catch (err) { /* 忽略 */ }
+  }
+
   return {
     ensure,
-    setMuted(v) { muted = !!v; if (!muted) ensure(); },
+    setMuted(v) {
+      muted = !!v; debug.muted = muted;
+      if (muted) silenceLoops();
+      else ensure();
+    },
     isMuted() { return muted; },
-    ui() { tone(720, { end: 920, dur: 0.07, type: 'triangle', vol: 0.035 }); },
+    updateEngine, updateSiren, silenceLoops,
+    getState() {
+      return {
+        muted, contextState: ac ? ac.state : 'none', loopsCreated: debug.loopsCreated,
+        mutedSkipped: debug.mutedSkipped,
+        engineActive: debug.engineActive, engineGain: debug.engineGain, engineHz: +debug.engineHz.toFixed(2),
+        sirenActive: debug.sirenActive, sirenGain: debug.sirenGain,
+        events: { ...debug.events },
+      };
+    },
+    ui() { if (!markEvent('ui')) return; tone(720, { end: 920, dur: 0.07, type: 'triangle', vol: 0.035 }); },
     start() {
+      if (!markEvent('start')) return;
       tone(392, { dur: 0.1, type: 'triangle', vol: 0.045 });
       tone(523.25, { dur: 0.12, type: 'triangle', vol: 0.045, delay: 0.08 });
       tone(783.99, { dur: 0.16, type: 'triangle', vol: 0.04, delay: 0.16 });
@@ -2700,6 +3182,43 @@ const Sound = (() => {
       tone(960, { end: 650, dur: 0.24, type: 'sawtooth', vol: 0.022, delay: 0.32 });
       tone(650, { end: 960, dur: 0.24, type: 'sawtooth', vol: 0.02, delay: 0.58 });
     },
+    // ---- 2.0 车辆事件音 ----
+    enterCar() {
+      if (!markEvent('enterCar')) return;
+      tone(170, { end: 230, dur: 0.07, type: 'triangle', vol: 0.05 });
+      tone(520, { dur: 0.055, type: 'square', vol: 0.018, delay: 0.085 });
+    },
+    exitCar() {
+      if (!markEvent('exitCar')) return;
+      tone(255, { end: 135, dur: 0.11, type: 'triangle', vol: 0.048 });
+      tone(110, { dur: 0.07, type: 'sine', vol: 0.038, delay: 0.045 });
+    },
+    engineStart() {
+      if (!markEvent('engineStart')) return;
+      tone(86, { end: 148, dur: 0.16, type: 'sawtooth', vol: 0.04 });
+      tone(148, { end: 206, dur: 0.18, type: 'sawtooth', vol: 0.035, delay: 0.14 });
+      tone(120, { end: 72, dur: 0.2, type: 'triangle', vol: 0.034, delay: 0.31 });
+    },
+    accelerate() {
+      if (!markEvent('accelerate')) return;
+      tone(115, { end: 235, dur: 0.22, type: 'sawtooth', vol: 0.028 });
+    },
+    collision(strength = 1) {
+      if (!markEvent('collision')) return;
+      const k = clamp(strength, 0, 1.5);
+      const vol = clamp(0.022 + k * 0.04, 0.02, 0.075);
+      tone(118, { end: 48, dur: 0.13, type: 'triangle', vol });
+      tone(70, { end: 40, dur: 0.17, type: 'square', vol: vol * 0.55, delay: 0.012 });
+    },
+    handbrake() {
+      if (!markEvent('handbrake')) return;
+      tone(900, { end: 510, dur: 0.22, type: 'sawtooth', vol: 0.026 });
+      tone(1020, { end: 620, dur: 0.18, type: 'triangle', vol: 0.018, delay: 0.075 });
+    },
+    deny() {
+      if (!markEvent('deny')) return;
+      tone(190, { end: 150, dur: 0.12, type: 'square', vol: 0.03 });
+    },
   };
 })();
 
@@ -2710,6 +3229,8 @@ const Sound = (() => {
 
 const keys = new Set();
 const MOVE_KEY_CODES = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
+// 2.0：Shift 也要作为「按住的键」被追踪（手刹），但不拦截浏览器组合键逻辑
+const HELD_KEY_CODES = new Set([...MOVE_KEY_CODES, 'ShiftLeft', 'ShiftRight']);
 const STEP_DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 
 function blurActive() {
@@ -2722,7 +3243,7 @@ function handleKeyDown(e) {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   const code = e.code;
 
-  if (MOVE_KEY_CODES.has(code)) {
+  if (HELD_KEY_CODES.has(code)) {
     if (game.state === 'playing') {
       keys.add(code);
       e.preventDefault();
@@ -2731,9 +3252,18 @@ function handleKeyDown(e) {
   }
   if (code === 'Space') {
     if (e.repeat) { if (game.state === 'playing') e.preventDefault(); return; }
-    if (game.state === 'playing') { e.preventDefault(); tryAttack(); }
+    if (game.state === 'playing') {
+      e.preventDefault();
+      // 驾驶时空格不抢钱也不打人（只有步行才能动手）
+      if (game.drivingCarId === null) tryAttack();
+    }
     else if (game.state === 'menu') { e.preventDefault(); startGame(); }
     else if (game.state === 'paused') { e.preventDefault(); resumeGame(); }
+    return;
+  }
+  if (code === 'KeyE') {
+    if (e.repeat) return;
+    if (game.state === 'playing') { e.preventDefault(); tryToggleVehicle(); }
     return;
   }
   if (code === 'Enter' || code === 'NumpadEnter') {
@@ -2758,7 +3288,7 @@ function handleKeyDown(e) {
   }
 }
 function handleKeyUp(e) {
-  if (MOVE_KEY_CODES.has(e.code)) keys.delete(e.code);
+  if (HELD_KEY_CODES.has(e.code)) keys.delete(e.code);
 }
 function clearKeys() { keys.clear(); }
 
@@ -2776,9 +3306,22 @@ function resetRun() {
   game.shake = 0; game.shakeMag = 0; game.danger = 0;
   game.flowPlayerKey = '';
   game.arrestingCop = null;
+  // 2.0：清掉上一局所有车辆引用，再生成全新的车辆实体
+  game.nextVehicleId = 1;
+  game.drivingCarId = null;
+  game.promptCar = null;
+  game.driveWarn = '';
+  game.driveWarnUntil = 0;
+  game.driveState = '驻车';
+  game.sirenCar = null;
   game.player = makePlayer();
+  game.cars = createCars();
+  game.policeCars = [];
   game.npcs = createNpcs();
   game.cops = [spawnPatrol(0), spawnPatrol(1)];
+  Sound.silenceLoops();
+  Sound.updateEngine(0, 0, false);
+  Sound.updateSiren(false, 0);
   rebuildFlow(game.player.x, game.player.y);
   game.flowPlayerKey = navCellKey(game.player.x, game.player.y);
   resetHudForRun();
@@ -2797,13 +3340,14 @@ function prepareMenu() {
 function startGame() {
   Sound.ensure();
   blurActive();
+  clearKeys();
   resetRun();
   game.state = 'playing';
   cam.zoom = computeZoom();
   snapCameraToPlayer();
   applyStateUI();
   updateHudForRun();
-  showBanner('夜猫城 · 行动开始', '先找个路人，按 空格 下手', 'cyan');
+  showBanner('夜猫城 · 行动开始', '按 空格 抢钱 · 靠近车辆按 E 上路', 'cyan');
   Sound.start();
 }
 
@@ -2815,6 +3359,8 @@ function pauseGame() {
   if (game.state !== 'playing') return;
   game.state = 'paused';
   clearKeys();
+  // 暂停时所有模拟停止，发动机/警笛持续音也立即收声；恢复后由下一帧 updateVehicleAudio 接回
+  Sound.silenceLoops();
   applyStateUI();
 }
 
@@ -2836,6 +3382,7 @@ function toggleMute() {
   Sound.setMuted(game.muted);
   updateMuteButton();
   if (!game.muted && game.state === 'playing') Sound.ui();
+  // 静音时 Sound.setMuted 已把引擎/警笛持续增益立即归零；取消静音后下一帧 updateVehicleAudio 会按车速恢复
 }
 
 /* ---------------- 物理：分轴移动 + 圆形碰撞（贴墙可滑行） ---------------- */
@@ -2866,7 +3413,34 @@ function moveCop(c, dx, dy) {
   return { movedX, movedY };
 }
 
-/* ---------------- 玩家移动 ---------------- */
+/* ---------------- 步行：动态车辆也是实体，玩家不能穿过停着的车 ---------------- */
+function footPositionBlocked(x, y, excludeCar = null, radius = PLAYER_RADIUS) {
+  if (x < WORLD_PAD + radius || y < WORLD_PAD + radius || x > WORLD.w - WORLD_PAD - radius || y > WORLD.h - WORLD_PAD - radius) return true;
+  if (hitsObstacle(x, y, radius)) return true;
+  for (const car of game.cars) {
+    if (car === excludeCar) continue;
+    if (pointHitsCar(x, y, radius, car)) return true;
+  }
+  for (const car of game.policeCars) {
+    if (car === excludeCar) continue;
+    if (pointHitsCar(x, y, radius, car)) return true;
+  }
+  return false;
+}
+function movePlayerOnFoot(p, dx, dy) {
+  let movedX = false, movedY = false;
+  if (dx !== 0) {
+    const nx = clamp(p.x + dx, WORLD_PAD + p.radius, WORLD.w - WORLD_PAD - p.radius);
+    if (nx !== p.x && !footPositionBlocked(nx, p.y)) { p.x = nx; movedX = true; }
+  }
+  if (dy !== 0) {
+    const ny = clamp(p.y + dy, WORLD_PAD + p.radius, WORLD.h - WORLD_PAD - p.radius);
+    if (ny !== p.y && !footPositionBlocked(p.x, ny)) { p.y = ny; movedY = true; }
+  }
+  return { movedX, movedY };
+}
+
+/* ---------------- 玩家步行移动 ---------------- */
 function updatePlayer(dt) {
   const p = game.player;
   let ix = 0, iy = 0;
@@ -2885,7 +3459,7 @@ function updatePlayer(dt) {
 
   const beforeX = p.x, beforeY = p.y;
   const dx = p.vx * dt, dy = p.vy * dt;
-  const res = moveEntity(p, dx, dy, p.radius);
+  const res = movePlayerOnFoot(p, dx, dy);
   if (dx !== 0 && !res.movedX) p.vx = 0;
   if (dy !== 0 && !res.movedY) p.vy = 0;
 
@@ -2905,6 +3479,396 @@ function updatePlayer(dt) {
     }
   }
   if (!p.moving) p.dustTimer = 0;
+}
+
+/* ============================================================
+   2.0 车辆驾驶：物理、碰撞、上下车
+   ------------------------------------------------------------
+   物理用「航向 + 世界速度」模型：
+     1. 方向盘与航向角按速度相关的转向增益变化（低速灵敏、高速稳定；静止时不会自转）
+     2. 把世界速度分解为车头方向 vf 与侧向 vl
+     3. 油门/刹车/倒车/滑行阻力作用在 vf 上；抓地力让 vl 指数衰减
+     4. 手刹把侧向抓地从 grip 降到 handbrakeGrip，同时放大转向响应 → 甩尾漂移
+     5. 按世界速度做子步进位移，每个子步 ≤ CAR_STEP_MAX px，用 OBB SAT 检查碰撞，
+        只有无碰撞的位置才提交；撞墙/撞车会减速并被挡住，绝不会卡进建筑
+   ============================================================ */
+function getDrivingCar() {
+  if (game.drivingCarId === null) return null;
+  for (const car of game.cars) if (car.id === game.drivingCarId) return car;
+  return null;
+}
+function vehicleSpeedKmh(speedPx) {
+  const v = Number.isFinite(speedPx) ? Math.abs(speedPx) : 0;
+  return Math.round(v * VEHICLE_KMH_FACTOR);
+}
+function setDriveWarning(text, seconds = 1.8) {
+  game.driveWarn = text;
+  game.driveWarnUntil = game.time + seconds;
+}
+function readDrivingControls() {
+  const up = keys.has('KeyW') || keys.has('ArrowUp');
+  const down = keys.has('KeyS') || keys.has('ArrowDown');
+  const left = keys.has('KeyA') || keys.has('ArrowLeft');
+  const right = keys.has('KeyD') || keys.has('ArrowRight');
+  return {
+    throttle: (up ? 1 : 0) - (down ? 1 : 0),
+    steer: (right ? 1 : 0) - (left ? 1 : 0),
+    handbrake: keys.has('ShiftLeft') || keys.has('ShiftRight'),
+  };
+}
+function computeVehicleDriveState(car, controls) {
+  const speed = Math.hypot(car.vx, car.vy);
+  if (speed < 3 && Math.abs(car.forwardSpeed) < 3) return '驻车';
+  if (car.handbrake) return speed > 35 ? '手刹漂移' : '手刹';
+  if (car.forwardSpeed < -3) return '倒车';
+  if (controls && controls.throttle > 0 && car.forwardSpeed >= -1) return '加速';
+  if (controls && controls.throttle < 0 && car.forwardSpeed > 3) return '刹车';
+  if (car.braking) return '刹车';
+  return '滑行';
+}
+
+/** 检查车辆旋转矩形放在 (x,y,angle) 是否合法；返回 null 表示可放，否则返回阻挡类型 */
+function checkVehiclePlacement(car, x, y, angle) {
+  if (vehicleHitsStatic(car, x, y, angle)) return { kind: 'world', other: null };
+  const candidate = { x, y, angle, spec: car.spec };
+  const playerCar = car.kind === 'civilian' && car.id === game.drivingCarId ? car : getDrivingCar();
+  for (const other of game.cars) {
+    if (other === car) continue;
+    // 警车追捕时把玩家车留给「接触判定」处理，否则警车会在贴上前一像素被物理挡住
+    if (car.kind === 'police' && other === playerCar) continue;
+    if (obbHitsOBB(candidate, other)) return { kind: 'vehicle', other };
+  }
+  for (const other of game.policeCars) {
+    if (other === car) continue;
+    if (obbHitsOBB(candidate, other)) return { kind: 'vehicle', other };
+  }
+  return null;
+}
+
+/** 平移子步进：只提交不碰撞的位移；撞墙或撞车时减速并尝试沿单轴滑行 */
+function moveVehicleSubsteps(car, dt) {
+  car.blocked = false;
+  car.lastBlocker = null;
+  let dx = car.vx * dt, dy = car.vy * dt;
+  if (!Number.isFinite(dx) || !Number.isFinite(dy)) { car.vx = 0; car.vy = 0; return; }
+  const total = Math.hypot(dx, dy);
+  if (total < 1e-6) return;
+  const steps = Math.max(1, Math.ceil(total / CAR_STEP_MAX));
+  const sx = dx / steps, sy = dy / steps;
+  for (let i = 0; i < steps; i++) {
+    const bx = car.x, by = car.y;
+    const block = checkVehiclePlacement(car, bx + sx, by + sy, car.angle);
+    if (!block) { car.x = bx + sx; car.y = by + sy; continue; }
+    car.blocked = true; car.lastBlocker = block;
+    // 撞上后先试单轴滑行，避免斜着蹭墙直接卡死；只有这条轴也不通才停下并轻微回弹
+    const hitX = checkVehiclePlacement(car, bx + sx, by, car.angle);
+    const hitY = checkVehiclePlacement(car, bx, by + sy, car.angle);
+    if (hitX === null && (Math.abs(sx) >= Math.abs(sy) || hitY !== null)) {
+      car.x = bx + sx; car.vy = 0; car.vx *= 0.72;
+    } else if (hitY === null) {
+      car.y = by + sy; car.vx = 0; car.vy *= 0.72;
+    } else {
+      car.vx *= -0.06; car.vy *= -0.06;
+      break;
+    }
+  }
+}
+
+function handleVehicleImpact(car, impactSpeed, blocker, preVx = car.vx, preVy = car.vy) {
+  if (!Number.isFinite(impactSpeed) || impactSpeed < 35) return;
+  if (car.collisionCd > 0) return;
+  car.collisionCd = CAR_COLLISION_CD;
+  // 撞到别的车时，用撞击前的速度方向把冲击传给静止/无人的民用车辆（让它被撞得挪一点）。
+  // 注意必须用撞击前的速度：碰撞响应对 car.vx 的衰减/回弹会把方向改掉甚至变成反向。
+  if (blocker && blocker.kind === 'vehicle' && blocker.other && blocker.other.kind === 'civilian' && !blocker.other.driver && impactSpeed > 70) {
+    const other = blocker.other;
+    const sp = Math.hypot(preVx, preVy) || 1;
+    const ux = preVx / sp, uy = preVy / sp;
+    const impulse = Math.min(90, impactSpeed * 0.32);
+    if (checkVehiclePlacement(other, other.x + ux * 3, other.y + uy * 3, other.angle) === null) {
+      other.vx += ux * impulse; other.vy += uy * impulse;
+      other.speed = Math.hypot(other.vx, other.vy);
+    }
+  }
+  Sound.collision(clamp(impactSpeed / 390, 0.15, 1));
+  const fx = car.x + Math.cos(car.angle) * car.spec.halfLength * 0.85;
+  const fy = car.y + Math.sin(car.angle) * car.spec.halfLength * 0.85;
+  for (let i = 0; i < 5; i++) {
+    const a = Math.random() * TAU, sp = 30 + Math.random() * 70;
+    game.particles.push({ kind: 'spark', x: fx, y: fy, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, r: 1.4 + Math.random() * 1.6, color: '#ffd58a', life: 0.25 + Math.random() * 0.2, maxLife: 0.45 });
+  }
+  if (car.id === game.drivingCarId) {
+    game.shake = Math.max(game.shake, 0.12 + Math.min(0.18, impactSpeed / 1500));
+    game.shakeMag = Math.max(game.shakeMag, 4.5 + Math.min(4, impactSpeed / 80));
+    if (impactSpeed > 130) addFloatText(car.x, car.y - 30, '砰！', '#ffdcb0', 13, 0.6);
+  }
+}
+
+/** 单个物理子步（dt ≤ CAR_PHYSICS_MAX_DT）：全部基于 dt 积分，帧率无关 */
+function stepVehiclePhysics(car, controls, dt) {
+  const spec = car.spec;
+  const maxSpeed = Number.isFinite(car.maxSpeed) && car.maxSpeed > 0 ? car.maxSpeed : spec.maxSpeed;
+  let vx = Number.isFinite(car.vx) ? car.vx : 0;
+  let vy = Number.isFinite(car.vy) ? car.vy : 0;
+  let angle = Number.isFinite(car.angle) ? car.angle : 0;
+  const throttle = clamp(Number.isFinite(controls.throttle) ? controls.throttle : 0, -1, 1);
+  const steerIn = clamp(Number.isFinite(controls.steer) ? controls.steer : 0, -1, 1);
+  const handbrake = !!controls.handbrake;
+  if (!(dt > 0)) return;
+
+  // 1) 方向盘：平滑打角，高速时自动收小一点角度
+  const speedAbs0 = Math.hypot(vx, vy);
+  const ca0 = Math.cos(angle), sa0 = Math.sin(angle);
+  const vf0 = vx * ca0 + vy * sa0;
+  const speedNorm0 = clamp(speedAbs0 / maxSpeed, 0, 1);
+  const steerLimit = spec.maxSteer * lerp(1, 0.6, speedNorm0);
+  const targetSteer = steerIn * steerLimit;
+  let steerAngle = car.steerAngle + (targetSteer - car.steerAngle) * (1 - Math.exp(-spec.steerResponse * dt));
+
+  // 2) 航向角：纵摆响应与车速挂钩；静止时 engage=0，绝不会原地旋转
+  const engage = clamp(Math.abs(vf0) / spec.steerEngageSpeed, 0, 1);
+  const highSpeedFactor = lerp(1, spec.highSpeedSteer, speedNorm0);
+  let yawRate = (steerAngle / spec.maxSteer) * spec.turnRate * engage * highSpeedFactor * Math.sign(vf0 || 1);
+  if (handbrake) yawRate *= spec.handbrakeYaw;
+  if (!Number.isFinite(yawRate)) yawRate = 0;
+  let newAngle = angle + yawRate * dt;
+  if (newAngle > Math.PI) newAngle -= TAU; else if (newAngle < -Math.PI) newAngle += TAU;
+  // 防「原地旋转穿墙」：贴墙/贴车时打方向，若只转朝向就会让 OBB 扫进障碍，则保持原朝向、不产生这次偏航
+  if (Math.abs(yawRate) > 1e-6 && checkVehiclePlacement(car, car.x, car.y, newAngle) !== null) {
+    yawRate = 0; newAngle = angle;
+  }
+  angle = newAngle;
+
+  // 3) 新航向下分解速度：vf 车头方向，vl 侧向（正=向车右侧滑动）
+  const ca = Math.cos(angle), sa = Math.sin(angle);
+  let vf = vx * ca + vy * sa;
+  let vl = -vx * sa + vy * ca;
+  let braking = false;
+
+  // 4) 油门 / 刹车 / 倒车 / 滑行阻力，全部用 dt
+  if (throttle > 0.01) {
+    if (vf < -2) { vf = Math.min(0, vf + spec.brake * throttle * dt); braking = true; }
+    else {
+      const curve = 1 - 0.45 * clamp(vf / maxSpeed, 0, 1);
+      vf = Math.min(maxSpeed, vf + spec.accel * curve * throttle * dt);
+    }
+  } else if (throttle < -0.01) {
+    const t = -throttle;
+    if (vf > 2) { vf = Math.max(0, vf - spec.brake * t * dt); braking = true; }
+    else {
+      const curve = 1 - 0.35 * clamp(-vf / spec.reverseMax, 0, 1);
+      vf = Math.max(-spec.reverseMax, vf - spec.reverseAccel * curve * t * dt);
+    }
+  } else {
+    vf *= Math.exp(-spec.coastDrag * dt);
+    const rr = spec.rollResist * dt;
+    if (Math.abs(vf) <= rr) vf = 0; else vf -= Math.sign(vf) * rr;
+  }
+  if (handbrake) vf *= Math.exp(-spec.handbrakeDrag * dt);
+
+  // 5) 侧向抓地：普通行驶抓地高（很快回正）；手刹时抓地锐减 → 车身侧滑甩尾
+  const speedNorm = clamp(Math.abs(vf) / maxSpeed, 0, 1);
+  const grip = handbrake ? spec.handbrakeGrip : spec.grip * lerp(1, spec.highSpeedGrip, speedNorm);
+  vl *= Math.exp(-grip * dt);
+  if (Math.abs(vl) < 0.04) vl = 0;
+
+  // 6) 合成世界速度并封顶（纵向不超过车型极速，漂移时总速度硬上限 maxSpeed×1.12，绝不无限加速）
+  vx = ca * vf - sa * vl;
+  vy = sa * vf + ca * vl;
+  const total = Math.hypot(vx, vy);
+  const cap = maxSpeed * 1.12;
+  if (total > cap) { const k = cap / total; vx *= k; vy *= k; vf *= k; vl *= k; }
+  if (!Number.isFinite(vx) || !Number.isFinite(vy) || !Number.isFinite(vf) || !Number.isFinite(vl) || !Number.isFinite(steerAngle)) {
+    vx = 0; vy = 0; vf = 0; vl = 0; steerAngle = 0; angle = 0;
+  }
+  car.vx = vx; car.vy = vy; car.angle = angle; car.steerAngle = steerAngle;
+  car.throttle = throttle; car.handbrake = handbrake; car.braking = braking;
+  car.forwardSpeed = vf; car.lateralSpeed = vl; car.speed = Math.hypot(vx, vy); car.yawRate = yawRate;
+  const leanTarget = clamp(-yawRate * Math.abs(vf) * 0.00055, -0.075, 0.075);
+  car.lean += (leanTarget - car.lean) * (1 - Math.exp(-dt * 8));
+  if (Math.abs(vf) < 0.12 && Math.abs(vl) < 0.12) {
+    car.vx = 0; car.vy = 0; car.speed = 0; car.forwardSpeed = 0; car.lateralSpeed = 0; car.yawRate = 0;
+  }
+
+  // 7) 平移子步进 + 碰撞反馈
+  const preVx = car.vx, preVy = car.vy;
+  const preImpact = Math.hypot(preVx, preVy);
+  moveVehicleSubsteps(car, dt);
+  if (car.blocked) {
+    car.speed = Math.hypot(car.vx, car.vy);
+    car.forwardSpeed = car.vx * Math.cos(car.angle) + car.vy * Math.sin(car.angle);
+    car.lateralSpeed = -car.vx * Math.sin(car.angle) + car.vy * Math.cos(car.angle);
+    handleVehicleImpact(car, preImpact, car.lastBlocker, preVx, preVy);
+  }
+  car.wheelSpin += car.forwardSpeed * dt * 0.14;
+}
+
+/** 把一帧拆成 ≤ CAR_PHYSICS_MAX_DT 的物理积分子步（30fps 自动拆 2 步，与 60fps 对齐） */
+function updateVehicleDynamics(car, controls, dt) {
+  if (!(dt > 0)) return;
+  let left = dt;
+  while (left > 1e-9) {
+    const step = Math.min(left, CAR_PHYSICS_MAX_DT);
+    stepVehiclePhysics(car, controls, step);
+    left -= step;
+  }
+}
+
+function updateDriving(dt) {
+  const car = getDrivingCar();
+  const p = game.player;
+  if (!car || !p) return;
+  const controls = readDrivingControls();
+  const prevThrottle = car.throttle || 0;
+  updateVehicleDynamics(car, controls, dt);
+  // 加速音效只在油门从松到踩的瞬间触发一次（不会每帧创建振荡器）
+  if (controls.throttle > 0 && prevThrottle <= 0 && car.accelSoundCd <= 0) {
+    Sound.accelerate(); car.accelSoundCd = 0.9;
+  }
+  if (controls.handbrake && !car.prevHandbrake && Math.abs(car.forwardSpeed) > 80) Sound.handbrake();
+  car.prevHandbrake = controls.handbrake;
+  // 手刹漂移的轮胎烟与胎痕粒子（有上限，由 50-render 绘制）
+  if (controls.handbrake && Math.abs(car.forwardSpeed) > 85) {
+    car.smokeTimer -= dt;
+    if (car.smokeTimer <= 0) {
+      car.smokeTimer = 0.05;
+      emitDriftFx(car);
+    }
+  } else car.smokeTimer = 0;
+  // 玩家坐标始终同步到车辆中心，摄像机/小地图/步行警察的 BFS 都跟着车走
+  p.x = car.x; p.y = car.y; p.vx = car.vx; p.vy = car.vy; p.angle = car.angle;
+  p.moving = false; p.attackAnim = 0; p.dustTimer = 0;
+  game.driveState = computeVehicleDriveState(car, controls);
+}
+
+/** 漂移烟/胎痕（在 40 里只负责生成，在 50 里画）；避免在低帧率下无限堆积 */
+function emitDriftFx(car) {
+  const ca = Math.cos(car.angle), sa = Math.sin(car.angle);
+  const rgb = car.kind === 'police' ? '110,150,255' : '225,225,235';
+  // 后轮两条
+  for (const side of [-1, 1]) {
+    const lx = -car.spec.halfLength * 0.62, ly = side * (car.spec.halfWidth - 2);
+    const wx = car.x + lx * ca - ly * sa, wy = car.y + lx * sa + ly * ca;
+    game.particles.push({ kind: 'smoke', x: wx, y: wy, vx: (Math.random() - 0.5) * 18, vy: (Math.random() - 0.5) * 18 - 6, r: 3 + Math.random() * 2.5, life: 0.42, maxLife: 0.42, color: rgb });
+    game.particles.push({ kind: 'skid', x: wx, y: wy, vx: 0, vy: 0, r: 2.5, life: 1.9, maxLife: 1.9, color: 'rgba(8,10,20,0.42)' });
+  }
+  // 强烈侧滑时前轮也留一点
+  if (Math.abs(car.lateralSpeed) > 55) {
+    const lx = car.spec.halfLength * 0.62;
+    const wx = car.x + lx * ca, wy = car.y + lx * sa;
+    game.particles.push({ kind: 'skid', x: wx, y: wy, vx: 0, vy: 0, r: 2.1, life: 1.3, maxLife: 1.3, color: 'rgba(8,10,20,0.34)' });
+  }
+}
+
+/** 无人驾驶的民用车辆：保留惯性、自然滑行减速，直到停下 */
+function updateFreeCars(dt) {
+  const driving = getDrivingCar();
+  for (const car of game.cars) {
+    if (car === driving) continue;
+    if (Math.hypot(car.vx, car.vy) > 0.35) {
+      updateVehicleDynamics(car, { throttle: 0, steer: 0, handbrake: false }, dt);
+      car.throttle = 0; car.handbrake = false; car.braking = false; car.steerInput = 0;
+    } else if (car.vx !== 0 || car.vy !== 0 || car.steerAngle !== 0 || car.lean !== 0) {
+      car.vx = 0; car.vy = 0; car.speed = 0; car.forwardSpeed = 0; car.lateralSpeed = 0;
+      car.yawRate = 0; car.steerAngle = 0; car.lean = 0; car.throttle = 0; car.handbrake = false; car.braking = false;
+    }
+  }
+}
+
+function nearestEnterableCar(maxDist = CAR_ENTER_RANGE) {
+  if (game.drivingCarId !== null || !game.player) return null;
+  const p = game.player;
+  let best = null, bestD = maxDist;
+  for (const car of game.cars) {
+    if (car.driver) continue;
+    const q = pointToOBB(p.x, p.y, car.x, car.y, car.angle, car.spec.halfLength, car.spec.halfWidth);
+    if (q.dist <= bestD) { bestD = q.dist; best = car; }
+  }
+  return best;
+}
+
+function tryEnterVehicle(car = null) {
+  if (game.state !== 'playing' || game.drivingCarId !== null) return false;
+  if (!car) car = nearestEnterableCar(CAR_ENTER_RANGE);
+  if (!car || !game.cars.includes(car) || car.driver) return false;
+  const p = game.player;
+  const q = pointToOBB(p.x, p.y, car.x, car.y, car.angle, car.spec.halfLength, car.spec.halfWidth);
+  if (q.dist > CAR_ENTER_RANGE + 0.01) return false;
+  // 同一时间只能驾驶一辆：驾驶权只记在 drivingCarId 一处；上车后步行角色隐藏、坐标交给车辆
+  game.drivingCarId = car.id;
+  car.driver = 'player'; car.occupied = true;
+  car.prevHandbrake = false; car.accelSoundCd = 0; car.throttle = 0; car.handbrake = false; car.braking = false;
+  p.x = car.x; p.y = car.y; p.vx = car.vx; p.vy = car.vy; p.angle = car.angle;
+  p.attackAnim = 0; p.dustTimer = 0; p.moving = false;
+  game.inHideout = false; game.activeHideout = null; game.hideTimer = 0;
+  game.promptCar = null; game.driveWarn = ''; game.driveWarnUntil = 0; game.driveState = '驻车';
+  updatePromptHidden();
+  Sound.enterCar();
+  Sound.engineStart();
+  return true;
+}
+
+function getCarExitPoint(car, side) {
+  const offset = car.spec.halfWidth + PLAYER_RADIUS + CAR_EXIT_SIDE_GAP;
+  const rx = -Math.sin(car.angle), ry = Math.cos(car.angle); // 车的右侧方向（局部 +y）
+  return { x: car.x + rx * offset * side, y: car.y + ry * offset * side };
+}
+function isVehicleExitSpotFree(car, x, y) {
+  if (x < WORLD_PAD + CAR_EXIT_CHECK_RADIUS || y < WORLD_PAD + CAR_EXIT_CHECK_RADIUS || x > WORLD.w - WORLD_PAD - CAR_EXIT_CHECK_RADIUS || y > WORLD.h - WORLD_PAD - CAR_EXIT_CHECK_RADIUS) return false;
+  if (hitsObstacle(x, y, CAR_EXIT_CHECK_RADIUS)) return false;
+  for (const other of game.cars) {
+    if (other === car) continue;
+    if (pointHitsCar(x, y, CAR_EXIT_CHECK_RADIUS, other)) return false;
+  }
+  for (const other of game.policeCars) {
+    if (pointHitsCar(x, y, CAR_EXIT_CHECK_RADIUS, other)) return false;
+  }
+  return true;
+}
+
+function tryExitVehicle() {
+  if (game.state !== 'playing') return false;
+  const car = getDrivingCar();
+  if (!car) return false;
+  const speed = Math.hypot(car.vx, car.vy);
+  if (speed > CAR_EXIT_MAX_SPEED) {
+    setDriveWarning(`车速太快！先减速到 ${CAR_EXIT_MAX_SPEED} px/s 以下再按 E 下车`, 1.8);
+    addFloatText(car.x, car.y - 34, '太快了，先减速！', '#ffd9a8', 13, 0.9);
+    Sound.deny();
+    return false;
+  }
+  // 先试右侧（副驾侧），再试左侧（驾驶侧）；两侧落点都要做建筑/其他车辆/边界碰撞检测
+  let spot = null, chosenSide = 0;
+  for (const side of [1, -1]) {
+    const pt = getCarExitPoint(car, side);
+    if (isVehicleExitSpotFree(car, pt.x, pt.y)) { spot = pt; chosenSide = side; break; }
+  }
+  if (!spot) {
+    setDriveWarning('两侧都被挡住了，没法下车！', 1.8);
+    addFloatText(car.x, car.y - 34, '下不了车！', '#ffb2a8', 13, 0.9);
+    Sound.deny();
+    return false;
+  }
+  const p = game.player;
+  // 脱离驾驶：车辆留在原地，油门清零但保留当前低速惯性，交给 updateFreeCars 自然滑行停下
+  car.driver = null; car.occupied = false;
+  car.throttle = 0; car.handbrake = false; car.braking = false; car.prevHandbrake = false; car.steerInput = 0;
+  game.drivingCarId = null;
+  p.x = spot.x; p.y = spot.y; p.vx = 0; p.vy = 0; p.angle = car.angle; p.moving = false; p.attackAnim = 0; p.dustTimer = 0;
+  game.driveWarn = ''; game.driveWarnUntil = 0; game.driveState = '驻车'; game.promptCar = null;
+  game.inHideout = false; game.activeHideout = null; game.hideTimer = 0;
+  game.flowPlayerKey = '';
+  rebuildFlow(p.x, p.y);
+  game.flowPlayerKey = navCellKey(p.x, p.y);
+  updatePromptHidden();
+  Sound.exitCar();
+  return true;
+}
+
+function tryToggleVehicle() {
+  if (game.state !== 'playing') return false;
+  if (game.drivingCarId !== null) return tryExitVehicle();
+  return tryEnterVehicle();
 }
 
 /* ---------------- 行人：沿各自街区的环线闲逛，被抢后惊慌快走 ---------------- */
@@ -3024,6 +3988,278 @@ function updateCops(dt) {
   }
 }
 
+/* ============================================================
+   2.0 警车：道路图导航 + 车辆转向物理追捕
+   ------------------------------------------------------------
+   · 警车不直接按坐标覆盖，而是和玩家车共用同一套车辆物理（加速/转向/碰撞）
+   · 路线规划走 16 节点主干道路网（Dijkstra，见 10-city.js）
+   · 每个警车每 POLICE_CAR_NAV_INTERVAL 秒重规划一次（通缉越高越频繁），不是每帧 A*
+   · 只有玩家在开车、两车距离足够近且视线无遮挡时才进入 direct 直线冲刺；
+     玩家步行时警车不会直线追人，只沿道路开到玩家附近的路口待命
+   · 5★ 三辆；3★ 一辆；4★ 两辆且极速更高；0~2★ 不出警车
+   ============================================================ */
+function planPoliceCarRoute(car) {
+  const p = game.player;
+  const target = closestRoadNode(p.x, p.y);
+  // 重新规划时车可能还在「驶向前一个路口」的半路上：必须保留这个当前目标节点，
+  // 否则会把还没到达的节点从路径里删掉，导致车在路段中间就朝新目标斜着拐、撞向街区。
+  let start = car.path && car.path.length > 0 ? car.path[0] : closestRoadNode(car.x, car.y);
+  const startNode = ROAD_NODES[start];
+  if (Math.hypot(startNode.x - car.x, startNode.y - car.y) > 640 && !(car.path && car.path.length > 0)) start = closestRoadNode(car.x, car.y);
+  const distToStart = Math.hypot(ROAD_NODES[start].x - car.x, ROAD_NODES[start].y - car.y);
+  const route = findRoadPath(start, target);
+  // 还没到 start（或在 start 之外的位置）时，把 start 本身放在路径最前面继续开过去
+  if (distToStart > POLICE_CAR_ARRIVE * 0.8 && (car.path && car.path.length > 0 || start === closestRoadNode(car.x, car.y))) {
+    car.path = route[0] === start ? route : [start, ...route];
+  } else {
+    car.path = route;
+  }
+  car.targetNode = target;
+  car.navTimer = POLICE_CAR_NAV_INTERVAL[Math.max(3, game.stars)] || 0.4;
+  car.lastPathAt = game.time;
+}
+
+/** 选一个离玩家够远、不压到其他车/警察/路边停靠车的路网节点作为警车刷新点 */
+function pickPoliceSpawnNode(excludeCar = null) {
+  const p = game.player;
+  const candidates = [];
+  for (const n of ROAD_NODES) {
+    if (Math.hypot(n.x - p.x, n.y - p.y) < 560) continue;
+    let crowded = false;
+    for (const pc of game.policeCars) {
+      if (pc === excludeCar || pc.status === 'retreat') continue;
+      if (dist2(n.x, n.y, pc.x, pc.y) < 130 * 130) { crowded = true; break; }
+    }
+    for (const c of game.cars) {
+      if (c === excludeCar) continue;
+      if (obbHitsOBB({ x: n.x, y: n.y, angle: 0, spec: VEHICLE_TYPES.police }, c, 18)) { crowded = true; break; }
+    }
+    if (!crowded) candidates.push(n);
+  }
+  if (candidates.length === 0) {
+    // 退而求其次：选离玩家最远、并且离其他警车最远的节点（节点本身在路中央，不会压到建筑）
+    let best = ROAD_NODES[0], bestScore = -Infinity;
+    for (const n of ROAD_NODES) {
+      let score = Math.hypot(n.x - p.x, n.y - p.y);
+      for (const pc of game.policeCars) {
+        if (pc === excludeCar) continue;
+        score = Math.min(score, Math.hypot(n.x - pc.x, n.y - pc.y));
+      }
+      for (const c of game.cars) {
+        if (c === excludeCar) continue;
+        if (obbHitsOBB({ x: n.x, y: n.y, angle: 0, spec: VEHICLE_TYPES.police }, c, 18)) score -= 500;
+      }
+      if (score > bestScore) { bestScore = score; best = n; }
+    }
+    return best;
+  }
+  return candidates[Math.floor(Math.random() * candidates.length)];
+}
+
+function spawnPoliceCar() {
+  const node = pickPoliceSpawnNode();
+  const maxSpeed = POLICE_CAR_MAX_SPEED[Math.max(3, game.stars)] || 300;
+  const car = createPoliceCarBase(node.x, node.y, 0, maxSpeed);
+  planPoliceCarRoute(car);
+  if (car.path.length > 0) {
+    const next = ROAD_NODES[car.path[0]];
+    car.angle = Math.atan2(next.y - car.y, next.x - car.x);
+  } else {
+    car.angle = Math.atan2(game.player.y - car.y, game.player.x - car.x);
+  }
+  game.policeCars.push(car);
+  spawnSpawnRing(car.x, car.y);
+  return car;
+}
+
+/** 卡住/被撞到边缘的警车重新投放到远处路网节点，避免永久堵在角落 */
+function respawnPoliceCar(car) {
+  const node = pickPoliceSpawnNode(car);
+  car.x = node.x; car.y = node.y;
+  car.vx = 0; car.vy = 0; car.speed = 0; car.forwardSpeed = 0; car.lateralSpeed = 0;
+  car.steerAngle = 0; car.steerInput = 0; car.throttle = 0; car.handbrake = false; car.lean = 0;
+  car.path = []; car.targetNode = -1; car.direct = false; car.stuckT = 0; car.collisionCd = 0.3;
+  car.navTimer = 0;
+  planPoliceCarRoute(car);
+  if (car.path.length > 0) {
+    const next = ROAD_NODES[car.path[0]];
+    car.angle = Math.atan2(next.y - car.y, next.x - car.x);
+  }
+  spawnSpawnRing(car.x, car.y);
+}
+
+/** 按通缉星数同步警车编队：3★=1、4★=2、5★=3；降星或通缉清零时多余警车退场 */
+function syncPoliceCars() {
+  const p = game.player;
+  const stars = game.stars;
+  const target = POLICE_CAR_COUNT[stars] || 0;
+  if (stars >= 3) {
+    for (const car of game.policeCars) {
+      if (car.status === 'chase') { car.maxSpeed = POLICE_CAR_MAX_SPEED[stars]; car.aggro = 0.85 + (stars - 3) * 0.15; }
+    }
+    let active = game.policeCars.filter(c => c.status === 'chase');
+    if (active.length > target) {
+      active.sort((a, b) => dist2(b.x, b.y, p.x, p.y) - dist2(a.x, a.y, p.x, p.y));
+      for (let i = target; i < active.length; i++) {
+        const c = active[i];
+        c.status = 'retreat'; c.retreatT = 0; c.fade = 1; c.direct = false;
+      }
+    } else {
+      let need = target - active.length, guard = 0;
+      while (need > 0 && guard < 5) { spawnPoliceCar(); need--; guard++; }
+    }
+    // 升星时新加入的警车也要拿到当前星的极速；现有警车加速更积极（4/5★）
+    for (const car of game.policeCars) if (car.status === 'chase') car.maxSpeed = POLICE_CAR_MAX_SPEED[stars];
+  } else {
+    for (const car of game.policeCars) {
+      if (car.status !== 'retreat') {
+        car.status = 'retreat'; car.retreatT = 0; car.fade = 1; car.direct = false; car.path = [];
+        car.throttle = 0; car.handbrake = false;
+      }
+    }
+  }
+}
+
+function updatePoliceCars(dt) {
+  const playerCar = getDrivingCar();
+  const p = game.player;
+  for (const car of game.policeCars) {
+    car.collisionCd = Math.max(0, car.collisionCd - dt);
+    car.hitCd = Math.max(0, car.hitCd - dt);
+    if (car.status === 'retreat') {
+      // 失去目标：松开油门靠惯性淡出，不突然消失、也不瞬移
+      car.retreatT += dt;
+      car.fade = Math.max(0, 1 - car.retreatT / 1.5);
+      updateVehicleDynamics(car, { throttle: 0, steer: 0, handbrake: false }, dt);
+      car.throttle = 0; car.handbrake = false; car.braking = false;
+      continue;
+    }
+    const txPlayer = playerCar ? playerCar.x : p.x, tyPlayer = playerCar ? playerCar.y : p.y;
+    const distPlayer = Math.hypot(txPlayer - car.x, tyPlayer - car.y);
+    const los = !segmentBlocked(car.x, car.y, txPlayer, tyPlayer);
+    // 只在玩家真正开车、且有直线视线时才允许脱离路网直冲；否则老老实实沿路网开
+    if (playerCar) {
+      if (car.direct) {
+        if (!los || distPlayer > POLICE_CAR_DIRECT_LOST) { car.direct = false; car.navTimer = 0; }
+      } else if (los && distPlayer < POLICE_CAR_DIRECT_RANGE) {
+        car.direct = true; car.path = [];
+      }
+    } else car.direct = false;
+
+    car.navTimer -= dt;
+    if (!car.direct && car.navTimer <= 0) planPoliceCarRoute(car);
+
+    let tx, ty, direct = false;
+    if (car.direct && playerCar) {
+      direct = true;
+      // 轻微预判提前量，让警车更像在拦截而不是永远追车尾
+      const lead = 0.07;
+      tx = playerCar.x + playerCar.vx * lead; ty = playerCar.y + playerCar.vy * lead;
+    } else if (car.path.length > 0) {
+      const node = ROAD_NODES[car.path[0]];
+      tx = node.x; ty = node.y;
+    } else {
+      // 已经到目标路口、玩家又不在附近可见范围：停车待命（发动机怠速），等下一次重规划
+      updateVehicleDynamics(car, { throttle: 0, steer: 0, handbrake: Math.hypot(car.vx, car.vy) > 1 }, dt);
+      car.throttle = 0; car.handbrake = false; car.braking = false;
+      continue;
+    }
+
+    const desiredAngle = Math.atan2(ty - car.y, tx - car.x);
+    const angErr = angleDelta(car.angle, desiredAngle);
+    const distT = Math.hypot(tx - car.x, ty - car.y);
+    // PD 转向：P 项纠航向偏差，D 项用当前偏航角速度抑制高速摆动，避免警车在直道上左右画龙撞墙
+    const steer = clamp(angErr * 1.85 - (car.yawRate || 0) * 0.48, -1, 1);
+    let targetSpeed = car.maxSpeed;
+    if (direct) {
+      if (Math.abs(angErr) > 0.45) targetSpeed *= clamp(1 - (Math.abs(angErr) - 0.45) * 0.9, 0.38, 1);
+    } else {
+      if (Math.abs(angErr) > 0.35) targetSpeed *= clamp(1 - (Math.abs(angErr) - 0.35) * 1.0, 0.35, 1);
+      // 看下一个路口是不是要转弯：是的话提前 220px 开始收油/刹车，把车速压到能画过 90° 弯的 30% 左右
+      if (car.path.length > 1 && distT < 220) {
+        const a = ROAD_NODES[car.path[0]], b = ROAD_NODES[car.path[1]];
+        const turn = Math.abs(angleDelta(Math.atan2(a.y - car.y, a.x - car.x), Math.atan2(b.y - a.y, b.x - a.x)));
+        const approach = clamp(1 - distT / 220, 0, 1);
+        targetSpeed *= lerp(1, 0.30, clamp(turn / 1.2, 0, 1) * approach);
+      }
+    }
+    const fwd = car.forwardSpeed;
+    let throttle = 0;
+    if (fwd < targetSpeed - 14) throttle = 1;
+    else if (fwd > targetSpeed + 20) throttle = -1;
+    // 车头方向已经完全背对目标、且速度还很快时先减速再掉头（不原地倒转）
+    updateVehicleDynamics(car, { throttle, steer, handbrake: false }, dt);
+
+    // 到达当前目标节点：切换下一个节点；注意只在非 direct 时结算，避免冲刺时被误清空
+    if (!car.direct && car.path.length > 0) {
+      const node = ROAD_NODES[car.path[0]];
+      if (Math.hypot(node.x - car.x, node.y - car.y) < POLICE_CAR_ARRIVE) {
+        car.path.shift();
+        car.lastNodeReached = node.id;
+      }
+    }
+
+    // 卡死恢复：连续被挡/几乎不动超过阈值就重新投放到远处节点，绝不让警车永远卡住
+    if (car.blocked || (Math.abs(car.speed) < 10 && throttle > 0)) car.stuckT += dt;
+    else car.stuckT = Math.max(0, car.stuckT - dt * 2);
+    if (car.stuckT > 1.0) respawnPoliceCar(car);
+  }
+  for (let i = game.policeCars.length - 1; i >= 0; i--) {
+    const car = game.policeCars[i];
+    if (car.status === 'retreat' && car.fade <= 0) game.policeCars.splice(i, 1);
+  }
+}
+
+/** 车辆撞到行人/步行警员：不涉及生命值，给惊慌/减速/火花/音效等反馈 */
+function updateVehiclePeopleInteractions(dt) {
+  for (const car of game.cars) {
+    const sp = Math.hypot(car.vx, car.vy);
+    if (sp < CAR_HIT_NPC_SPEED) continue;
+    // 行人：被撞惊慌、跳字、车轻微掉速；同一个行人 0.8 秒内只触发一次
+    for (const n of game.npcs) {
+      if (n.hitAt && game.time < n.hitAt) continue;
+      if (!circleHitsOBB(n.x, n.y, 11, car.x, car.y, car.angle, car.spec.halfLength, car.spec.halfWidth)) continue;
+      n.hitAt = game.time + CAR_HIT_COOLDOWN;
+      n.panic = 2.6; n.bubble = 1.2; n.bubbleType = 'stung';
+      car.vx *= 0.92; car.vy *= 0.92; car.speed = Math.hypot(car.vx, car.vy);
+      addFloatText(n.x, n.y - 32, '哎哟！', '#ffd9a8', 13, 0.7);
+      if (car.hitCd <= 0) {
+        car.hitCd = CAR_COLLISION_CD * 1.5;
+        Sound.collision(clamp(sp / 390, 0.15, 0.5));
+        spawnSparks(n.x, n.y, '#ffe0b0', 4);
+        if (car.id === game.drivingCarId) { game.shake = Math.max(game.shake, 0.1); game.shakeMag = Math.max(game.shakeMag || 0, 3.5); }
+      }
+    }
+    // 步行警员：被撞会被顶开、丢线索并让车明显掉速，但不会因为车撞警员就直接加星/结束游戏
+    for (const c of game.cops) {
+      if (c.status === 'retreat') continue;
+      if (c.vehicleHitAt && game.time < c.vehicleHitAt) continue;
+      if (!circleHitsOBB(c.x, c.y, 14, car.x, car.y, car.angle, car.spec.halfLength, car.spec.halfWidth)) continue;
+      c.vehicleHitAt = game.time + CAR_HIT_COOLDOWN;
+      const q = pointToOBB(c.x, c.y, car.x, car.y, car.angle, car.spec.halfLength, car.spec.halfWidth);
+      let nx = q.nx, ny = q.ny; const nl = Math.hypot(nx, ny) || 1; nx /= nl; ny /= nl;
+      moveCop(c, nx * 22, ny * 22);
+      c.tx = null; c.ty = null; c.stuckT = 0;
+      car.vx *= 0.78; car.vy *= 0.78; car.speed = Math.hypot(car.vx, car.vy);
+      addFloatText(c.x, c.y - 32, '哎哟！', '#ffe0a8', 13, 0.7);
+      if (car.hitCd <= 0) {
+        car.hitCd = CAR_COLLISION_CD * 1.5;
+        Sound.collision(clamp(sp / 390, 0.2, 0.65));
+        spawnSparks(c.x, c.y, '#ffe0b0', 6);
+        if (car.id === game.drivingCarId) { game.shake = Math.max(game.shake, 0.16); game.shakeMag = Math.max(game.shakeMag || 0, 4.5); }
+      }
+    }
+  }
+}
+
+function updateVehicleTimers(dt) {
+  for (const car of game.cars) {
+    if (car.collisionCd > 0) car.collisionCd = Math.max(0, car.collisionCd - dt);
+    if (car.accelSoundCd > 0) car.accelSoundCd = Math.max(0, car.accelSoundCd - dt);
+    if (car.hitCd > 0) car.hitCd = Math.max(0, car.hitCd - dt);
+  }
+}
+
 /** 按当前通缉星数同步警力：★ 越多，追捕警员越多；逃出通缉时追兵撤退 */
 function syncPolice() {
   const p = game.player;
@@ -3058,6 +4294,8 @@ function syncPolice() {
     }
     game.policeRespawn = Math.max(game.policeRespawn, 0.9);
   }
+  // 2.0：按通缉星同步警车（3★=1、4★=2、5★=3；降星/清零时退场）
+  syncPoliceCars();
   updateWantedHUD();
 }
 
@@ -3085,6 +4323,7 @@ function nearestEmptyNpc(maxDist) {
 
 function tryAttack() {
   if (game.state !== 'playing' || game.attackCd > 0) return false;
+  if (game.drivingCarId !== null) return false; // 在车里只能专心开车，抢钱/挥击必须下车
   const p = game.player;
   game.attackCd = ATTACK_COOLDOWN;
   p.attackAnim = ATTACK_ANIM;
@@ -3136,14 +4375,21 @@ function showWantedBanner(level) {
     showBanner('全城通缉 ' + starsTxt, '全体警力出动——快找绿色藏身处！', 'pink');
   } else if (level === 1) {
     showBanner('通缉等级 ' + starsTxt, `有人报了警 · ${CHASE_COUNT[level]} 名警员出动`, 'red');
+  } else if (level >= 3 && POLICE_CAR_COUNT[level] > 0) {
+    showBanner('通缉升级 ' + starsTxt, `${CHASE_COUNT[level]} 名警员 + ${POLICE_CAR_COUNT[level]} 辆警车追捕`, level >= 4 ? 'pink' : 'red');
   } else {
-    showBanner('通缉升级 ' + starsTxt, `${CHASE_COUNT[level]} 名警员追捕 · 他们更快了`, level >= 4 ? 'pink' : 'red');
+    showBanner('通缉升级 ' + starsTxt, `${CHASE_COUNT[level]} 名警员追捕 · 他们更快了`, 'red');
   }
 }
 
 /* ---------------- 藏身处：待在绿色区域里逐个消星 ---------------- */
 function updateHideout(dt) {
   const p = game.player;
+  // 2.0：藏身处只对步行生效。车既开不进去，坐在车里也不能消星；必须下车才行
+  if (game.drivingCarId !== null) {
+    game.inHideout = false; game.activeHideout = null; game.hideTimer = 0;
+    return;
+  }
   const h = getHideoutAt(p.x, p.y);
   game.inHideout = !!h;
   game.activeHideout = h;
@@ -3182,6 +4428,30 @@ function loseStar() {
 function checkArrest() {
   if (game.inHideout || game.state !== 'playing') return;
   const p = game.player;
+  const playerCar = getDrivingCar();
+  if (playerCar) {
+    // ---- 驾驶状态：不沿用步行 34px 判定 ----
+    // 1) 警车：用两辆车的 OBB SAT（带少量宽容 pad）判定实际接触/贴身，碰到即被别停
+    for (const pc of game.policeCars) {
+      if (pc.status === 'retreat' || pc.fade <= 0) continue;
+      if (obbHitsOBB(pc, playerCar, 9)) { arrest(pc); return; }
+    }
+    // 2) 步行警员：只有车几乎停下（<35px/s）且警员贴到车门旁、视线无遮挡时才拉门逮捕；
+    //    行驶中的车不会因 34px 内有个步行警察就被抓
+    const carSpeed = Math.hypot(playerCar.vx, playerCar.vy);
+    if (carSpeed < CAR_FOOT_ARREST_SPEED) {
+      for (const c of game.cops) {
+        if (c.status === 'retreat') continue;
+        const near = circleHitsOBB(c.x, c.y, CAR_FOOT_ARREST_PAD, playerCar.x, playerCar.y, playerCar.angle, playerCar.spec.halfLength, playerCar.spec.halfWidth);
+        if (!near) continue;
+        if (segmentBlocked(c.x, c.y, playerCar.x, playerCar.y)) continue;
+        arrest(c);
+        return;
+      }
+    }
+    return;
+  }
+  // ---- 步行状态：完全沿用 v1 的 34px + 视线遮挡规则 ----
   for (const c of game.cops) {
     if (c.status === 'retreat') continue;
     const dx = c.x - p.x, dy = c.y - p.y;
@@ -3200,6 +4470,7 @@ function arrest(cop) {
   game.shownCash = game.cash;
   game.danger = 0;
   game.shake = 0.5; game.shakeMag = 12;
+  Sound.silenceLoops();
   Sound.arrest();
   updateMoneyHUD(false);
   updatePromptHidden();
@@ -3261,6 +4532,13 @@ function updateParticles(dt) {
     } else if (p.kind === 'dust') {
       p.x += p.vx * dt; p.y += p.vy * dt;
       p.r += dt * 7;
+    } else if (p.kind === 'smoke') {
+      p.x += p.vx * dt; p.y += p.vy * dt;
+      const drag = Math.exp(-2.2 * dt);
+      p.vx *= drag; p.vy *= drag;
+      p.r += dt * 11;
+    } else if (p.kind === 'skid') {
+      // 胎痕静止留在地面，只随时间淡出
     } else if (p.kind === 'ring') {
       p.r += p.speed * dt;
     } else if (p.kind === 'text') {
@@ -3268,7 +4546,7 @@ function updateParticles(dt) {
       p.vy *= Math.exp(-1.8 * dt);
     }
   }
-  if (ps.length > 240) ps.splice(0, ps.length - 240);
+  if (ps.length > 360) ps.splice(0, ps.length - 360);
 }
 
 /* ---------------- 摄像机 ---------------- */
@@ -3290,16 +4568,45 @@ function updateCamera(dt) {
   cam.y += (ty - cam.y) * k;
 }
 
+/* ---------------- 发动机/警笛持续音：每帧只改参数，不新建节点 ---------------- */
+function updateVehicleAudio() {
+  const car = getDrivingCar();
+  if (car) {
+    const maxSpeed = car.maxSpeed || car.spec.maxSpeed;
+    const rpm = clamp(Math.abs(car.forwardSpeed) / maxSpeed, 0, 1);
+    const load = clamp(Math.abs(car.throttle), 0, 1);
+    Sound.updateEngine(rpm, load, true);
+  } else {
+    Sound.updateEngine(0, 0, false);
+  }
+  const p = game.player;
+  let nearest = Infinity, sirenCar = null;
+  for (const pc of game.policeCars) {
+    if (pc.status === 'retreat' || pc.fade <= 0) continue;
+    const d = Math.hypot(pc.x - p.x, pc.y - p.y);
+    if (d < nearest) { nearest = d; sirenCar = pc; }
+  }
+  game.sirenCar = sirenCar;
+  const sirenOn = !!sirenCar && game.stars >= 3;
+  const intensity = sirenOn ? clamp(1 - nearest / 560, 0.15, 1) : 0;
+  Sound.updateSiren(sirenOn, intensity);
+}
+
 /* ---------------- 主更新 ---------------- */
 function updateGame(dt) {
   const p = game.player;
   game.time += dt;
   if (game.attackCd > 0) game.attackCd = Math.max(0, game.attackCd - dt);
+  if (game.driveWarn && game.time >= game.driveWarnUntil) { game.driveWarn = ''; game.driveWarnUntil = 0; }
+  updateVehicleTimers(dt);
 
-  updatePlayer(dt);
+  // 玩家：在驾驶座里就只更新车辆，步行角色隐藏；否则正常步行（并会被停着的车挡住）
+  if (game.drivingCarId !== null) updateDriving(dt);
+  else updatePlayer(dt);
   updateNpcs(dt);
+  updateFreeCars(dt);
 
-  // 玩家换格或短间隔后重算流场
+  // 玩家（或所驾驶的车辆）换格或短间隔后重算步行警察用的 BFS 流场
   flowAge += dt;
   const key = navCellKey(p.x, p.y);
   if (flowAge >= NAV_REBUILD_INTERVAL || (key !== game.flowPlayerKey && flowAge >= 0.05)) {
@@ -3308,12 +4615,15 @@ function updateGame(dt) {
   }
 
   updateCops(dt);
+  updatePoliceCars(dt);
+  updateVehiclePeopleInteractions(dt);
   updateHideout(dt);
   checkArrest();
   if (game.state !== 'playing') return;
 
   updateParticles(dt);
   updateCamera(dt);
+  updateVehicleAudio();
   updateLiveHud(dt);
 }
 
@@ -3343,9 +4653,9 @@ const WANTED_TEXTS = [
   '风平浪静 · 巡警在远处散步',
   `小打小闹 · ${CHASE_COUNT[1]} 名警员出动`,
   `案情升级 · ${CHASE_COUNT[2]} 名警员追捕`,
-  `全城戒备 · ${CHASE_COUNT[3]} 名警员围堵`,
-  `重案通缉 · ${CHASE_COUNT[4]} 名警员追捕`,
-  `头号公敌 · ${CHASE_COUNT[5]} 名警员全城搜捕`,
+  `全城戒备 · ${CHASE_COUNT[3]} 名警员 + ${POLICE_CAR_COUNT[3]} 辆警车围堵`,
+  `重案通缉 · ${CHASE_COUNT[4]} 名警员 + ${POLICE_CAR_COUNT[4]} 辆警车追捕`,
+  `头号公敌 · ${CHASE_COUNT[5]} 名警员 + ${POLICE_CAR_COUNT[5]} 辆警车全城搜捕`,
 ];
 
 function cacheDom() {
@@ -3357,6 +4667,8 @@ function cacheDom() {
   dom.wantedCard = $('wantedCard'); dom.starsEl = $('stars'); dom.wantedText = $('wantedText'); dom.muteBtn = $('muteBtn');
   dom.starEls = Array.from(dom.starsEl.querySelectorAll('.star'));
   dom.prompt = $('prompt'); dom.promptBar = null;
+  dom.driveHud = $('driveHud'); dom.driveName = $('driveName'); dom.driveType = $('driveType');
+  dom.driveSpeed = $('driveSpeed'); dom.driveState = $('driveState'); dom.driveWarn = $('driveWarn');
   dom.miniMap = $('miniMap');
   dom.banner = $('banner'); dom.bannerTitle = dom.banner.querySelector('strong'); dom.bannerSub = dom.banner.querySelector('span');
   dom.startScreen = $('startScreen'); dom.startBtn = $('startBtn');
@@ -3471,6 +4783,7 @@ function resetHudForRun() {
   dom.dangerVignette.style.opacity = '0';
   dom.flash.style.opacity = '0';
   updateMuteButton();
+  resetDriveHud();
   if (dom.overCash) dom.overCash.innerHTML = '<small>$</small>0';
 }
 function updateHudForRun() {
@@ -3486,6 +4799,8 @@ function applyStateUI() {
   dom.pauseScreen.hidden = s !== 'paused';
   dom.overScreen.hidden = s !== 'over';
   dom.hud.setAttribute('aria-hidden', s === 'menu' ? 'true' : 'false');
+  const inCar = game.drivingCarId !== null && (s === 'playing' || s === 'paused');
+  dom.game.dataset.driving = inCar ? 'true' : 'false';
   if (s !== 'playing') {
     hideBanner();
     updatePromptHidden();
@@ -3494,12 +4809,43 @@ function applyStateUI() {
   }
 }
 
+/* ---------------- 2.0 驾驶 HUD ---------------- */
+function resetDriveHud() {
+  game.driveWarn = ''; game.driveWarnUntil = 0; game.driveState = '驻车';
+  if (dom.game) dom.game.dataset.driving = 'false';
+  if (!dom.driveHud) return;
+  dom.driveHud.classList.remove('is-warn', 'is-drift');
+  dom.driveWarn.textContent = '';
+}
+function hideDriveHudDom() {
+  if (dom.game.dataset.driving !== 'false') dom.game.dataset.driving = 'false';
+  if (dom.driveHud && dom.driveHud.classList.contains('is-warn')) {
+    dom.driveHud.classList.remove('is-warn', 'is-drift'); dom.driveWarn.textContent = '';
+  }
+}
+function updateDriveHudDom(car) {
+  if (!dom.driveHud || !car) return;
+  if (dom.game.dataset.driving !== 'true') dom.game.dataset.driving = 'true';
+  const name = car.name, type = car.spec.label;
+  if (dom.driveName.textContent !== name) dom.driveName.textContent = name;
+  if (dom.driveType.textContent !== type) dom.driveType.textContent = type;
+  const kmh = String(vehicleSpeedKmh(Math.hypot(car.vx, car.vy)));
+  if (dom.driveSpeed.textContent !== kmh) dom.driveSpeed.textContent = kmh;
+  const state = game.driveState || '驻车';
+  if (dom.driveState.textContent !== state) dom.driveState.textContent = state;
+  const warn = game.driveWarn && game.time < game.driveWarnUntil ? game.driveWarn : '';
+  dom.driveHud.classList.toggle('is-warn', !!warn);
+  dom.driveHud.classList.toggle('is-drift', state === '手刹漂移');
+  if (dom.driveWarn.textContent !== (warn || '')) dom.driveWarn.textContent = warn || '';
+  dom.driveHud.setAttribute('aria-label', `驾驶状态：${name}，${type}，${kmh} 公里每小时，${state}`);
+}
+
 /* ---------------- 情境提示 ---------------- */
 function setPrompt(mode, key, text, progress, hasBar) {
   const sig = mode + '|' + key + '|' + text + '|' + (hasBar ? 'bar' : '');
   if (sig !== game.promptKey) {
     game.promptKey = sig;
-    dom.prompt.className = 'context-prompt visible' + (mode === 'safe' ? ' safe' : mode === 'empty' ? ' empty' : '');
+    dom.prompt.className = 'context-prompt visible' + (mode === 'safe' ? ' safe' : mode === 'empty' ? ' empty' : mode === 'drive' ? ' drive' : '');
     dom.prompt.innerHTML = '';
     const k = document.createElement('span'); k.className = 'key'; k.textContent = key; dom.prompt.appendChild(k);
     const t = document.createElement('span'); t.textContent = text; dom.prompt.appendChild(t);
@@ -3527,7 +4873,7 @@ function updatePromptHidden() {
   }
 }
 
-/** 每帧（仅 playing）同步：数字滚动、情境提示、危险红晕 */
+/** 每帧（仅 playing）同步：数字滚动、驾驶 HUD / 情境提示、危险红晕 */
 function updateLiveHud(dt) {
   if (game.state !== 'playing' || !dom.cashValue) return;
   const p = game.player;
@@ -3540,43 +4886,77 @@ function updateLiveHud(dt) {
     dom.cashValue.textContent = formatMoney(game.shownCash);
   }
 
-  // 情境提示：藏身进度 > 可抢目标 > 空钱包
-  if (game.inHideout && game.stars > 0) {
-    game.promptTarget = null;
-    setPrompt('safe', '藏身', '屏住呼吸，警员正在失去线索…', clamp(game.hideTimer / HIDE_STAR_TIME, 0, 1), true);
-  } else if (game.inHideout) {
-    game.promptTarget = null;
-    setPrompt('safe', '安全', '这里是藏身处 · 风声已经过去了', null, false);
-  } else {
-    const target = nearestRobbable(PICK_RADIUS);
-    if (target) {
-      game.promptTarget = target;
-      game.promptEmpty = null;
-      setPrompt('loot', 'SPACE', `抢走 TA 的 $${target.money}`, null, false);
-    } else {
-      game.promptTarget = null;
-      const empty = nearestEmptyNpc(PICK_RADIUS);
-      if (empty) {
-        game.promptEmpty = empty;
-        setPrompt('empty', '空', '这位路人的钱包已经被掏空了', null, false);
-      } else {
-        game.promptEmpty = null;
-        updatePromptHidden();
+  const drivingCar = getDrivingCar();
+  let targetDanger = 0;
+
+  if (drivingCar) {
+    // ---- 驾驶中：显示驾驶 HUD，不使用步行情境提示（警告显示在驾驶 HUD 的警告行） ----
+    updateDriveHudDom(drivingCar);
+    game.promptTarget = null; game.promptEmpty = null; game.promptCar = null;
+    updatePromptHidden();
+    let nearestCar = Infinity;
+    for (const pc of game.policeCars) {
+      if (pc.status === 'retreat' || pc.fade <= 0) continue;
+      nearestCar = Math.min(nearestCar, Math.hypot(pc.x - p.x, pc.y - p.y));
+    }
+    if (nearestCar < 430) targetDanger = clamp(1 - (nearestCar - 45) / 385, 0, 1);
+    // 车速很低时，靠近的步行警员也能拉门；给一点红晕提醒
+    const carSpeed = Math.hypot(drivingCar.vx, drivingCar.vy);
+    if (carSpeed < CAR_FOOT_ARREST_SPEED) {
+      for (const c of game.cops) {
+        if (c.status === 'retreat') continue;
+        const d = Math.hypot(c.x - p.x, c.y - p.y);
+        if (d < 140) targetDanger = Math.max(targetDanger, clamp(1 - (d - 30) / 110, 0, 1) * 0.8);
       }
+    }
+  } else {
+    hideDriveHudDom();
+
+    // ---- 步行提示优先级：藏身处 > E 驾驶车辆 > 可抢路人 > 空钱包 ----
+    if (game.inHideout && game.stars > 0) {
+      game.promptTarget = null; game.promptCar = null;
+      setPrompt('safe', '藏身', '屏住呼吸，警员正在失去线索…', clamp(game.hideTimer / HIDE_STAR_TIME, 0, 1), true);
+    } else if (game.inHideout) {
+      game.promptTarget = null; game.promptCar = null;
+      setPrompt('safe', '安全', '这里是藏身处 · 风声已经过去了', null, false);
+    } else {
+      const nearCar = nearestEnterableCar(CAR_ENTER_RANGE);
+      if (nearCar) {
+        game.promptCar = nearCar; game.promptTarget = null; game.promptEmpty = null;
+        setPrompt('drive', 'E', `驾驶「${nearCar.name}」· ${nearCar.spec.label}`, null, false);
+      } else {
+        game.promptCar = null;
+        const target = nearestRobbable(PICK_RADIUS);
+        if (target) {
+          game.promptTarget = target;
+          game.promptEmpty = null;
+          setPrompt('loot', 'SPACE', `抢走 TA 的 $${target.money}`, null, false);
+        } else {
+          game.promptTarget = null;
+          const empty = nearestEmptyNpc(PICK_RADIUS);
+          if (empty) {
+            game.promptEmpty = empty;
+            setPrompt('empty', '空', '这位路人的钱包已经被掏空了', null, false);
+          } else {
+            game.promptEmpty = null;
+            updatePromptHidden();
+          }
+        }
+      }
+    }
+
+    // 危险红晕：附近有非撤退步行警员时逐渐加深（步行时只有他们会逮捕你）
+    let nearest = Infinity;
+    for (const c of game.cops) {
+      if (c.status === 'retreat') continue;
+      const d = Math.hypot(c.x - p.x, c.y - p.y);
+      if (d < nearest) nearest = d;
+    }
+    if (!game.inHideout && nearest < ARREST_DIST + 170) {
+      targetDanger = clamp(1 - (nearest - ARREST_DIST) / 170, 0, 1);
     }
   }
 
-  // 危险红晕：附近有非撤退警员时逐渐加深
-  let nearest = Infinity;
-  for (const c of game.cops) {
-    if (c.status === 'retreat') continue;
-    const d = Math.hypot(c.x - p.x, c.y - p.y);
-    if (d < nearest) nearest = d;
-  }
-  let targetDanger = 0;
-  if (!game.inHideout && nearest < ARREST_DIST + 170) {
-    targetDanger = clamp(1 - (nearest - ARREST_DIST) / 170, 0, 1);
-  }
   game.danger += (targetDanger - game.danger) * (1 - Math.exp(-dt * 6));
   dom.dangerVignette.style.opacity = (game.danger * 0.92).toFixed(3);
 }
@@ -3606,9 +4986,12 @@ function showGameOverScreen() {
   dom.overRobs.textContent = game.robs + ' 次';
   dom.overStars.textContent = game.maxStars + ' ★';
   dom.overTime.textContent = formatTime(game.time);
-  dom.overSub.textContent = game.maxStars >= 5
-    ? '全城警灯为你亮起，手铐“咔哒”一声。今晚的横财到此为止。'
-    : '霓虹熄灭，手铐“咔哒”一声。今晚的横财到此为止。';
+  const byPoliceCar = game.arrestingCop && game.arrestingCop.kind === 'police';
+  dom.overSub.textContent = byPoliceCar
+    ? '警车把你别停在路边，手铐“咔哒”一声。今晚的横财到此为止。'
+    : (game.maxStars >= 5
+      ? '全城警灯为你亮起，手铐“咔哒”一声。今晚的横财到此为止。'
+      : '霓虹熄灭，手铐“咔哒”一声。今晚的横财到此为止。');
   dom.overVerdict.innerHTML = '';
   const $s = document.createElement('strong'); $s.textContent = verdict.title;
   dom.overVerdict.appendChild($s);
@@ -3852,6 +5235,251 @@ function drawCop(c, cop) {
   c.restore();
 }
 
+/* ============================================================
+   2.0 动态车辆绘制（Canvas 2D 几何图形：车身 / 车窗 / 轮胎 / 车灯 / 警灯）
+   车辆局部坐标：+x 为车头方向，+y 为车右侧；所有部件随车旋转。
+   ============================================================ */
+function drawCarGlass(c, x, y, w, h, r = 3) {
+  const g = c.createLinearGradient(x, y, x + w, y + h);
+  g.addColorStop(0, '#2a4862'); g.addColorStop(0.5, '#15283f'); g.addColorStop(1, '#0e1b2d');
+  rrPath(c, x, y, w, h, r); c.fillStyle = g; c.fill();
+  c.strokeStyle = 'rgba(5, 11, 22, 0.85)'; c.lineWidth = 1; c.stroke();
+  // 玻璃反光
+  c.fillStyle = 'rgba(158, 226, 245, 0.28)';
+  rrPath(c, x + 1.8, y + 1.5, w - 3.6, Math.min(2.2, h * 0.22), 1); c.fill();
+}
+
+function drawPoliceLightbar(c, car, hw) {
+  const blink = Math.sin(game.animTime * 11 + car.seed) > 0;
+  const bx = -car.spec.halfLength * 0.10;
+  c.save();
+  rrPath(c, bx - 2.7, -hw * 0.52, 5.4, hw * 1.04, 2); c.fillStyle = '#0d1424'; c.fill();
+  c.strokeStyle = 'rgba(255,255,255,0.25)'; c.lineWidth = 0.7; c.stroke();
+  const lamps = [
+    { y: -hw * 0.24, on: blink, col: '#ff5c79', dim: '#7c2238' },
+    { y: hw * 0.24, on: !blink, col: '#55ceff', dim: '#1c4d7c' },
+  ];
+  for (const l of lamps) {
+    c.save();
+    if (l.on) { c.shadowColor = l.col; c.shadowBlur = 11; }
+    rrPath(c, bx - 1.9, l.y - hw * 0.20, 3.8, hw * 0.40, 1.4);
+    c.fillStyle = l.on ? l.col : l.dim; c.fill();
+    c.restore();
+  }
+  c.restore();
+}
+
+function drawVehicle(c, car) {
+  const spec = car.spec, hl = spec.halfLength, hw = spec.halfWidth;
+  const type = spec.key;
+  const isPlayer = car.id === game.drivingCarId;
+  const isPolice = car.kind === 'police';
+  const occupied = !!car.driver;
+  const alpha = isPolice && car.status === 'retreat' ? car.fade : 1;
+  const t = game.animTime;
+
+  c.save();
+  c.globalAlpha = alpha;
+
+  // 0) 被选中的待上车辆：青色虚线描边 + 头顶 E 提示
+  if (game.promptCar === car) {
+    c.save();
+    c.translate(car.x, car.y); c.rotate(car.angle);
+    c.strokeStyle = 'rgba(94, 242, 224, 0.82)'; c.lineWidth = 1.6;
+    c.setLineDash([6, 6]); c.lineDashOffset = -t * 22;
+    rrPath(c, -hl - 7, -hw - 7, hl * 2 + 14, hw * 2 + 14, 11); c.stroke();
+    c.restore();
+    drawEmote(c, car.x, car.y - hw - 24, 'E', '#5ef2e0', 1);
+  }
+
+  // 1) 警车地面红蓝光晕（闪烁）
+  if (isPolice) {
+    const blink = Math.sin(t * 11 + car.seed) > 0;
+    const rgb = blink ? '255, 92, 121' : '84, 200, 255';
+    c.save();
+    c.globalCompositeOperation = 'lighter';
+    const g = c.createRadialGradient(car.x, car.y, 6, car.x, car.y, 64);
+    g.addColorStop(0, `rgba(${rgb}, ${0.25 * (car.status === 'chase' ? 1 : 0.45)})`);
+    g.addColorStop(0.55, `rgba(${rgb}, 0.08)`);
+    g.addColorStop(1, `rgba(${rgb}, 0)`);
+    fillCircle(c, car.x, car.y, 64, g);
+    c.restore();
+  }
+
+  // 2) 车头灯光锥（有人驾驶或警车时点亮）
+  if (occupied || isPolice) {
+    c.save();
+    c.translate(car.x, car.y); c.rotate(car.angle);
+    c.globalCompositeOperation = 'lighter';
+    const len = isPlayer ? 90 : 58;
+    for (const sy of [-hw * 0.56, hw * 0.56]) {
+      const g = c.createLinearGradient(hl, 0, hl + len, 0);
+      g.addColorStop(0, isPolice ? 'rgba(190,225,255,0.20)' : 'rgba(255,232,160,0.21)');
+      g.addColorStop(1, 'rgba(255,232,160,0)');
+      c.fillStyle = g;
+      c.beginPath(); c.moveTo(hl - 2, sy - 3.2); c.lineTo(hl + len, sy * 1.6 - 12); c.lineTo(hl + len, sy * 1.6 + 12); c.lineTo(hl - 2, sy + 3.2); c.closePath(); c.fill();
+    }
+    c.restore();
+  }
+
+  // 3) 地面投影（沿世界右下偏移）
+  c.save();
+  c.translate(car.x + 3.6, car.y + 5.6); c.rotate(car.angle);
+  c.fillStyle = 'rgba(3, 6, 14, 0.46)';
+  rrPath(c, -hl - 1, -hw + 1, hl * 2 + 3.5, hw * 2, type === 'van' ? 7 : 10); c.fill();
+  c.restore();
+
+  // 4) 车身（带轻微侧倾 lean 偏移）
+  c.save();
+  c.translate(car.x, car.y); c.rotate(car.angle);
+  c.translate(0, car.lean * 2.4);
+  const radius = type === 'van' ? 6 : type === 'sports' ? 11 : 9;
+
+  // 4a) 轮胎：前轮随方向盘转动，后轮固定
+  const tireW = type === 'van' ? 10.5 : 11.5, tireH = type === 'van' ? 5.8 : 5.1;
+  const wheelX = type === 'sports' ? hl * 0.62 : hl * 0.58;
+  c.fillStyle = '#0c0f1b';
+  for (const [wx, front] of [[wheelX, true], [-wheelX * 0.94, false]]) {
+    for (const sy of [-1, 1]) {
+      c.save();
+      c.translate(wx, sy * (hw - 1.6));
+      if (front) c.rotate(car.steerAngle * 0.85);
+      rrPath(c, -tireW / 2, -tireH / 2, tireW, tireH, 2.1); c.fill();
+      c.fillStyle = 'rgba(150, 165, 200, 0.34)'; c.fillRect(-tireW * 0.22, -0.65, tireW * 0.44, 1.3);
+      c.fillStyle = '#0c0f1b';
+      c.restore();
+    }
+  }
+
+  // 4b) 车身底漆：上亮下暗的纵向渐变 + 深色描边
+  const bg = c.createLinearGradient(0, -hw, 0, hw);
+  bg.addColorStop(0, car.accent);
+  bg.addColorStop(0.30, car.color);
+  bg.addColorStop(0.78, car.color);
+  bg.addColorStop(1, '#1a2136');
+  rrPath(c, -hl, -hw, hl * 2, hw * 2, radius);
+  c.fillStyle = bg; c.fill();
+  c.strokeStyle = '#0c1120'; c.lineWidth = 1.9; c.stroke();
+  // 车身下侧暗部 + 腰线高光
+  c.fillStyle = 'rgba(4, 9, 22, 0.18)';
+  rrPath(c, -hl + 1.6, hw * 0.20, hl * 2 - 3.2, hw * 0.74, radius * 0.7); c.fill();
+  c.strokeStyle = 'rgba(255,255,255,0.20)'; c.lineWidth = 1;
+  c.beginPath(); c.moveTo(-hl * 0.82, -hw * 0.72); c.lineTo(hl * 0.70, -hw * 0.72); c.stroke();
+
+  // 后视镜（在玻璃之前，露在车身两侧）
+  c.fillStyle = isPolice ? '#1d315f' : car.color;
+  c.strokeStyle = 'rgba(10,14,28,0.7)'; c.lineWidth = 0.8;
+  for (const sy of [-1, 1]) {
+    rrPath(c, hl * 0.26, sy * (hw + 0.2) - 1.4, 4.4, 2.8, 1.3); c.fill(); c.stroke();
+  }
+
+  // 4c) 按车型绘制赛车线、玻璃、车顶、细节
+  if (type === 'sedan') {
+    // 引擎盖两道淡色饰线
+    c.fillStyle = car.stripe; c.globalAlpha = 0.55;
+    c.fillRect(hl * 0.62, -1.1, hl * 0.30, 1.3); c.fillRect(hl * 0.62, 2.2, hl * 0.30, 1.0);
+    c.globalAlpha = 1;
+    drawCarGlass(c, -hl * 0.64, -hw * 0.79, hl * 1.20, hw * 1.58, 6);
+    // 车顶
+    rrPath(c, -hl * 0.34, -hw * 0.67, hl * 0.54, hw * 1.34, 4);
+    c.fillStyle = car.color; c.fill();
+    c.strokeStyle = 'rgba(8,12,24,0.45)'; c.lineWidth = 1; c.stroke();
+    c.fillStyle = 'rgba(255,255,255,0.15)'; rrPath(c, -hl * 0.29, -hw * 0.59, hl * 0.42, hw * 0.34, 2); c.fill();
+    c.fillStyle = car.stripe; c.globalAlpha = 0.65; c.fillRect(-hl * 0.26, -1.2, hl * 0.38, 2.4); c.globalAlpha = 1;
+    // 后备箱饰条
+    c.fillStyle = 'rgba(10,15,30,0.32)'; c.fillRect(-hl * 0.90, -hw * 0.52, 2.6, hw * 1.04);
+  } else if (type === 'sports') {
+    // 贯穿式双赛车条纹
+    c.fillStyle = car.stripe; c.globalAlpha = 0.85;
+    c.fillRect(-hl * 0.90, -3.9, hl * 1.80, 2.2); c.fillRect(-hl * 0.90, 1.7, hl * 1.80, 2.2);
+    c.globalAlpha = 1;
+    // 前盖进气口
+    c.fillStyle = 'rgba(8,13,26,0.6)';
+    rrPath(c, hl * 0.58, -hw * 0.56, hl * 0.16, hw * 0.30, 1.5); c.fill();
+    rrPath(c, hl * 0.58, hw * 0.26, hl * 0.16, hw * 0.30, 1.5); c.fill();
+    drawCarGlass(c, -hl * 0.58, -hw * 0.82, hl * 1.14, hw * 1.64, 7);
+    rrPath(c, -hl * 0.28, -hw * 0.62, hl * 0.40, hw * 1.24, 4);
+    c.fillStyle = car.color; c.fill(); c.strokeStyle = 'rgba(8,12,24,0.45)'; c.lineWidth = 1; c.stroke();
+    c.fillStyle = car.stripe; c.globalAlpha = 0.8; c.fillRect(-hl * 0.24, -3.4, hl * 0.31, 1.7); c.fillRect(-hl * 0.24, 1.7, hl * 0.31, 1.7); c.globalAlpha = 1;
+    // 车尾扰流板
+    c.fillStyle = '#0d1322'; rrPath(c, -hl - 2.2, -hw * 0.90, 4.6, hw * 1.80, 2); c.fill();
+    c.fillStyle = 'rgba(255,255,255,0.18)'; c.fillRect(-hl - 1.8, -hw * 0.86, 1.2, hw * 1.72);
+    // 尾部扩散器
+    c.fillStyle = 'rgba(8,12,24,0.5)'; c.fillRect(-hl + 0.4, -hw * 0.46, 2.4, hw * 0.92);
+  } else if (type === 'van') {
+    // 车头短引擎盖
+    c.fillStyle = car.stripe; c.globalAlpha = 0.55;
+    c.fillRect(hl * 0.68, -hw * 0.5, hl * 0.22, hw * 1.0); c.globalAlpha = 1;
+    drawCarGlass(c, hl * 0.14, -hw * 0.82, hl * 0.40, hw * 1.64, 5);
+    // 货厢大顶棚
+    rrPath(c, -hl * 0.84, -hw * 0.80, hl * 0.94, hw * 1.60, 4);
+    c.fillStyle = car.color; c.fill();
+    c.fillStyle = 'rgba(6,12,26,0.20)'; c.fill();
+    c.strokeStyle = 'rgba(8,12,24,0.42)'; c.lineWidth = 1; c.stroke();
+    c.fillStyle = 'rgba(255,255,255,0.13)'; rrPath(c, -hl * 0.80, -hw * 0.74, hl * 0.84, hw * 0.38, 2); c.fill();
+    // 顶棚加强筋
+    c.strokeStyle = 'rgba(8,14,28,0.28)'; c.lineWidth = 1;
+    for (let i = 1; i <= 4; i++) {
+      const gx = -hl * 0.84 + (hl * 0.94) * i / 5;
+      c.beginPath(); c.moveTo(gx, -hw * 0.73); c.lineTo(gx, hw * 0.73); c.stroke();
+    }
+    c.fillStyle = 'rgba(255,255,255,0.13)';
+    c.fillRect(-hl * 0.74, -hw * 0.55, hl * 0.72, 1.4); c.fillRect(-hl * 0.74, hw * 0.50, hl * 0.72, 1.4);
+    // 后门缝与把手
+    c.strokeStyle = 'rgba(8,12,24,0.55)'; c.lineWidth = 1.2;
+    c.beginPath(); c.moveTo(-hl * 0.16, -hw * 0.78); c.lineTo(-hl * 0.16, hw * 0.78); c.stroke();
+    c.fillStyle = 'rgba(255,255,255,0.22)'; c.fillRect(-hl * 0.84, -hw * 0.74, 1.4, hw * 1.48);
+  } else if (type === 'police') {
+    drawCarGlass(c, -hl * 0.60, -hw * 0.80, hl * 1.14, hw * 1.60, 6);
+    // 白色警车车顶
+    rrPath(c, -hl * 0.35, -hw * 0.68, hl * 0.56, hw * 1.36, 4);
+    c.fillStyle = '#eff4ff'; c.fill();
+    c.strokeStyle = 'rgba(14, 24, 48, 0.55)'; c.lineWidth = 1; c.stroke();
+    c.fillStyle = '#2b4c9d'; c.fillRect(-hl * 0.35, -hw * 0.13, hl * 0.56, 3.6);
+    // 引擎盖 POLICE 字样
+    c.save(); c.translate(hl * 0.72, 0); c.fillStyle = 'rgba(12, 20, 38, 0.75)'; c.font = '900 5px "Arial Black", Arial, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('POLICE', 0, 0); c.restore();
+    drawPoliceLightbar(c, car, hw);
+    // 车头防撞杠
+    c.fillStyle = '#121a2c'; rrPath(c, hl - 0.8, -hw * 0.72, 3.4, hw * 1.44, 1.5); c.fill();
+    c.strokeStyle = 'rgba(190,210,240,0.35)'; c.lineWidth = 0.8; c.stroke();
+  }
+
+  // 4d) 车身细节：门把手 / 加油盖 / 轮拱
+  c.fillStyle = 'rgba(5, 10, 22, 0.5)';
+  for (const wx of [wheelX, -wheelX * 0.94]) {
+    for (const sy of [-1, 1]) {
+      rrPath(c, wx - 6.2, sy * (hw - 0.3) - 1.1, 12.4, 2.2, 1.1); c.fill();
+    }
+  }
+  if (type !== 'police') {
+    c.fillStyle = 'rgba(5,10,22,0.34)';
+    rrPath(c, -hl * 0.02, -hw * 0.94, 4.6, 1.4, 0.7); c.fill();
+    rrPath(c, -hl * 0.02, hw * 0.94 - 1.4, 4.6, 1.4, 0.7); c.fill();
+  }
+
+  // 4e) 车灯：前黄白、后红；刹车/手刹时尾灯更亮
+  const lampY = hw * 0.66;
+  c.save();
+  if (occupied || isPolice) { c.shadowColor = isPolice ? '#a8d8ff' : '#ffe5a0'; c.shadowBlur = 8; }
+  c.fillStyle = occupied || isPolice ? '#fff2be' : '#d6c791';
+  rrPath(c, hl - 4.4, -lampY - 1.5, 3.5, 3.0, 1.3); c.fill();
+  rrPath(c, hl - 4.4, lampY - 1.5, 3.5, 3.0, 1.3); c.fill();
+  c.restore();
+  const brakeOn = occupied && (car.braking || car.handbrake);
+  c.save();
+  if (brakeOn) { c.shadowColor = '#ff5a70'; c.shadowBlur = 11; }
+  c.fillStyle = brakeOn ? '#ff7a86' : '#d8455d';
+  rrPath(c, -hl + 1.1, -lampY - 1.4, 2.8, 2.8, 1.2); c.fill();
+  rrPath(c, -hl + 1.1, lampY - 1.4, 2.8, 2.8, 1.2); c.fill();
+  c.restore();
+  if (brakeOn) {
+    c.fillStyle = 'rgba(255, 90, 110, 0.16)'; fillCircle(c, -hl - 3, 0, 7, c.fillStyle);
+  }
+
+  c.restore(); // 结束车身旋转坐标
+  c.restore(); // 结束 globalAlpha
+}
+
 function drawHideoutPulse(c) {
   const t = game.animTime;
   for (let i = 0; i < HIDEOUTS.length; i++) {
@@ -3872,6 +5500,18 @@ function drawParticle(c, p) {
   if (p.kind === 'dust') {
     c.fillStyle = `rgba(208, 198, 178, ${0.2 * fade})`;
     fillCircle(c, p.x, p.y, p.r, c.fillStyle);
+  } else if (p.kind === 'smoke') {
+    c.save();
+    c.globalAlpha = clamp(fade * 0.28, 0, 1);
+    c.fillStyle = `rgb(${p.color})`;
+    fillCircle(c, p.x, p.y, p.r, c.fillStyle);
+    c.restore();
+  } else if (p.kind === 'skid') {
+    c.save();
+    c.globalAlpha = clamp(fade * 1.4, 0, 1);
+    c.fillStyle = p.color;
+    fillCircle(c, p.x, p.y, p.r, c.fillStyle);
+    c.restore();
   } else if (p.kind === 'spark') {
     c.save();
     c.globalAlpha = clamp(fade * 1.5, 0, 1);
@@ -3942,27 +5582,55 @@ function renderScene() {
   // 藏身处呼吸光边
   drawHideoutPulse(c);
 
-  // 所有角色按 y 排序绘制，下面的角色盖住上面的
+  // 2.0：轮胎痕先画在地面上（位于所有角色和车辆之下）
+  for (const p of game.particles) if (p.kind === 'skid') drawParticle(c, p);
+
+  // 所有角色 + 车辆按 y 排序绘制，下面的盖住上面的；玩家在车内时隐藏步行小人
   if (game.player) {
+    const driving = game.drivingCarId !== null;
     const actors = [];
     for (const n of game.npcs) actors.push({ y: n.y, kind: 'npc', ref: n });
-    actors.push({ y: game.player.y + 0.2, kind: 'player', ref: game.player });
+    for (const car of game.cars) actors.push({ y: car.y, kind: 'vehicle', ref: car });
+    for (const pc of game.policeCars) actors.push({ y: pc.y, kind: 'vehicle', ref: pc });
+    if (!driving) actors.push({ y: game.player.y + 0.2, kind: 'player', ref: game.player });
     for (const cop of game.cops) actors.push({ y: cop.y, kind: 'cop', ref: cop });
     actors.sort((a, b) => a.y - b.y);
     for (const a of actors) {
       if (a.kind === 'npc') drawNpc(c, a.ref);
+      else if (a.kind === 'vehicle') drawVehicle(c, a.ref);
       else if (a.kind === 'player') drawPlayer(c);
       else drawCop(c, a.ref);
     }
   }
 
-  // 粒子、金币、飘字都压在角色上面
-  for (const p of game.particles) drawParticle(c, p);
+  // 粒子、金币、飘字都压在角色上面（轮胎痕已在地面层画过）
+  for (const p of game.particles) if (p.kind !== 'skid') drawParticle(c, p);
 
   c.restore();
 }
 
 /* ---------------- 右下角小地图 ---------------- */
+/** 汇总小地图上所有动态图标（2.0）：坐标已换算成 200×200 小地图空间并夹在边界内 */
+function getMinimapIcons() {
+  const S = 200 / WORLD.w;
+  const cp = (v, pad) => clamp(v, pad, 200 - pad);
+  const icons = { civilCars: [], policeCars: [], footCops: [], player: null };
+  for (const car of game.cars) {
+    if (car.id === game.drivingCarId) continue; // 正在驾驶的车辆由玩家金色箭头代表
+    icons.civilCars.push({ id: car.id, x: cp(car.x * S, 5), y: cp(car.y * S, 5), angle: car.angle });
+  }
+  for (const pc of game.policeCars) {
+    if (pc.status === 'retreat' || pc.fade <= 0) continue;
+    icons.policeCars.push({ id: pc.id, x: cp(pc.x * S, 5), y: cp(pc.y * S, 5), angle: pc.angle });
+  }
+  for (const c of game.cops) {
+    if (c.status === 'retreat') continue;
+    icons.footCops.push({ id: c.id, x: cp(c.x * S, 4), y: cp(c.y * S, 4) });
+  }
+  if (game.player) icons.player = { x: cp(game.player.x * S, 5), y: cp(game.player.y * S, 5), angle: game.player.angle, driving: game.drivingCarId !== null };
+  return icons;
+}
+
 function drawMinimap() {
   if (!miniCtx) return;
   const m = miniCtx;
@@ -3996,26 +5664,52 @@ function drawMinimap() {
   }
   m.restore();
 
-  // 警员：红/蓝闪烁的点（正在撤退的淡出，不显示）
-  for (const c of game.cops) {
-    if (c.status === 'retreat') continue;
-    const blink = Math.sin(t * 9 + c.seed) > 0.15;
+  const icons = getMinimapIcons();
+
+  // 2.0：普通可驾驶车辆（未驾驶的都画出来，包括玩家附近的；正在驾驶的由下方金色箭头代表）
+  // 图标坐标已由 getMinimapIcons 夹进 [5,195]，永不越出小地图边界
+  for (const car of icons.civilCars) {
+    m.save();
+    m.translate(car.x, car.y); m.rotate(car.angle);
+    m.shadowColor = 'rgba(94, 242, 224, 0.8)'; m.shadowBlur = 4;
+    m.fillStyle = '#5ef2e0'; m.strokeStyle = '#071422'; m.lineWidth = 1.1;
+    rrPath(m, -3.4, -2.0, 6.8, 4.0, 1.5); m.fill();
+    m.shadowBlur = 0; m.stroke();
+    m.restore();
+  }
+
+  // 警车：闪烁的红蓝「车形」矩形，和步行警员的小圆点明确区分
+  for (const pc of icons.policeCars) {
+    const blink = Math.sin(t * 9 + pc.id * 1.37) > 0.15;
+    const col = blink ? '#ff5c79' : '#55ceff';
+    m.save();
+    m.translate(pc.x, pc.y); m.rotate(pc.angle);
+    m.shadowColor = col; m.shadowBlur = 6;
+    m.fillStyle = '#eef4ff'; rrPath(m, -3.8, -2.1, 7.6, 4.2, 1.6); m.fill();
+    m.shadowBlur = 0;
+    m.strokeStyle = col; m.lineWidth = 1.3; rrPath(m, -3.8, -2.1, 7.6, 4.2, 1.6); m.stroke();
+    m.fillStyle = col; rrPath(m, -1.5, -1.5, 3.0, 3.0, 1.0); m.fill();
+    m.restore();
+  }
+
+  // 步行警员：红/蓝闪烁的小圆点（正在撤退的淡出，不显示）
+  for (const c of icons.footCops) {
+    const blink = Math.sin(t * 9 + c.id * 1.37) > 0.15;
     const col = blink ? '#ff5c79' : '#55ceff';
     m.save();
     m.shadowColor = col; m.shadowBlur = 5;
     m.fillStyle = col;
-    fillCircle(m, c.x * S, c.y * S, 2.9, col);
+    fillCircle(m, c.x, c.y, 2.9, col);
     m.restore();
   }
 
-  // 玩家：金色小箭头，朝向与世界坐标一致
-  const p = game.player;
-  if (p) {
-    const px = p.x * S, py = p.y * S;
+  // 玩家：金色小箭头，朝向与世界坐标一致；开车时同样由它表示玩家位置
+  if (icons.player) {
+    const pl = icons.player;
     m.save();
     m.strokeStyle = `rgba(255, 209, 102, ${0.45 + 0.25 * Math.sin(t * 5)})`; m.lineWidth = 1.2;
-    m.beginPath(); m.arc(px, py, 5.6 + Math.sin(t * 5) * 1.3, 0, TAU); m.stroke();
-    m.translate(px, py); m.rotate(p.angle);
+    m.beginPath(); m.arc(pl.x, pl.y, 5.6 + Math.sin(t * 5) * 1.3, 0, TAU); m.stroke();
+    m.translate(pl.x, pl.y); m.rotate(pl.angle);
     m.fillStyle = '#ffd166'; m.strokeStyle = '#1b1728'; m.lineWidth = 1.2;
     m.beginPath(); m.moveTo(6.8, 0); m.lineTo(-4.1, 3.9); m.lineTo(-2.2, 0); m.lineTo(-4.1, -3.9); m.closePath();
     m.fill(); m.stroke();
@@ -4119,9 +5813,6 @@ function validateCity() {
     for (const h of HIDEOUTS) {
       if (overlap(a, h)) issues.push(`建筑压到藏身处 ${h.name}: 建筑 ${i}`);
     }
-    for (const car of CARS) {
-      if (overlap(a, car)) issues.push(`建筑压到汽车: 建筑 ${i}`);
-    }
   }
   if (hitsObstacle(PLAYER_START.x, PLAYER_START.y, PLAYER_RADIUS)) issues.push('玩家出生点被挡住');
   for (const r of NPC_ROUTES) {
@@ -4134,6 +5825,20 @@ function validateCity() {
       if (hitsObstacle(p.x, p.y, 14)) issues.push('巡逻路线点撞到障碍');
     }
   }
+  // 2.0：所有可驾驶车辆出生点必须合法，且彼此不重叠、不压建筑/藏身处、不出界
+  for (let i = 0; i < DRIVABLE_CAR_SPAWNS.length; i++) {
+    const s = DRIVABLE_CAR_SPAWNS[i];
+    const spec = VEHICLE_TYPES[s.type];
+    if (!spec) { issues.push(`车辆 ${s.name} 使用了未知车型 ${s.type}`); continue; }
+    const box = { x: s.x, y: s.y, angle: s.angle, spec };
+    if (vehicleHitsStatic(box, s.x, s.y, s.angle)) issues.push(`车辆出生点撞到建筑/藏身处/边界: ${s.name} (${s.x},${s.y})`);
+    for (let j = 0; j < i; j++) {
+      const t = DRIVABLE_CAR_SPAWNS[j];
+      const ts = VEHICLE_TYPES[t.type];
+      if (ts && obbHitsOBB(box, { x: t.x, y: t.y, angle: t.angle, spec: ts }, 4)) issues.push(`车辆出生点彼此重叠: ${s.name} 与 ${t.name}`);
+    }
+  }
+  if (!Number.isFinite(CAR_PHYSICS_MAX_DT) || CAR_PHYSICS_MAX_DT <= 0) issues.push('车辆物理子步常量异常');
   return issues;
 }
 
@@ -4142,6 +5847,21 @@ window.__NEON_HEIST__ = {
   get state() { return game.state; },
   get snapshot() {
     const p = game.player;
+    const f = (car) => {
+      const sp = Math.hypot(car.vx, car.vy);
+      return {
+        id: car.id, kind: car.kind, type: car.type, name: car.name, specLabel: car.spec.label,
+        x: +car.x.toFixed(2), y: +car.y.toFixed(2), angle: +car.angle.toFixed(4),
+        vx: +car.vx.toFixed(2), vy: +car.vy.toFixed(2),
+        speed: +sp.toFixed(2), forwardSpeed: +car.forwardSpeed.toFixed(2), lateralSpeed: +car.lateralSpeed.toFixed(2),
+        speedKmh: vehicleSpeedKmh(sp), maxSpeed: car.maxSpeed,
+        steerAngle: +car.steerAngle.toFixed(4), throttle: car.throttle, handbrake: !!car.handbrake, braking: !!car.braking,
+        occupied: !!car.driver, driver: car.driver, status: car.status || null, fade: car.fade === undefined ? 1 : +car.fade.toFixed(2),
+        path: Array.isArray(car.path) ? [...car.path] : undefined, direct: !!car.direct, blocked: !!car.blocked,
+        targetNode: car.targetNode === undefined ? undefined : car.targetNode,
+      };
+    };
+    const drivingCar = getDrivingCar();
     return {
       state: game.state,
       time: +game.time.toFixed(2),
@@ -4154,14 +5874,32 @@ window.__NEON_HEIST__ = {
       hideout: game.activeHideout ? game.activeHideout.name : null,
       hideTimer: +game.hideTimer.toFixed(3),
       player: p ? { x: +p.x.toFixed(1), y: +p.y.toFixed(1), angle: +p.angle.toFixed(3), vx: +p.vx.toFixed(1), vy: +p.vy.toFixed(1), attackAnim: +p.attackAnim.toFixed(3) } : null,
-      cops: game.cops.map(c => ({ id: c.id, x: +c.x.toFixed(1), y: +c.y.toFixed(1), status: c.status, fade: +c.fade.toFixed(2) })),
-      npcs: game.npcs.map(n => ({ id: n.id, x: +n.x.toFixed(1), y: +n.y.toFixed(1), money: n.money, refill: +n.refill.toFixed(1), panic: +n.panic.toFixed(2) })),
+      cops: game.cops.map(c => ({ id: c.id, x: +c.x.toFixed(1), y: +c.y.toFixed(1), angle: +c.angle.toFixed(3), status: c.status, fade: +c.fade.toFixed(2) })),
+      npcs: game.npcs.map(n => ({ id: n.id, x: +n.x.toFixed(1), y: +n.y.toFixed(1), money: n.money, refill: +n.refill.toFixed(1), panic: +n.panic.toFixed(2), bubble: +n.bubble.toFixed(2) })),
       camera: { x: +cam.x.toFixed(1), y: +cam.y.toFixed(1), zoom: +cam.zoom.toFixed(3) },
       muted: game.muted,
       attackCd: +game.attackCd.toFixed(3),
+      // ---- 2.0 车辆扩展字段（不改变上面任何 v1 字段的名称和语义） ----
+      drivingCarId: game.drivingCarId,
+      driving: !!drivingCar,
+      drivingCar: drivingCar ? f(drivingCar) : null,
+      driveState: game.driveState,
+      driveWarn: game.driveWarn && game.time < game.driveWarnUntil ? game.driveWarn : '',
+      promptCarId: game.promptCar ? game.promptCar.id : null,
+      cars: game.cars.map(f),
+      policeCars: game.policeCars.map(f),
+      arrestedByKind: game.arrestingCop ? (game.arrestingCop.kind === 'police' ? 'police_car' : 'foot') : null,
     };
   },
-  get city() { return { buildings: buildings.length, roads: ROADS.length, hideouts: HIDEOUTS.map(h => ({ ...h })), obstacles: OBSTACLES.length, blocks: blocks.length }; },
+  get city() {
+    return {
+      buildings: buildings.length, roads: ROADS.length, hideouts: HIDEOUTS.map(h => ({ ...h })), obstacles: OBSTACLES.length, blocks: blocks.length,
+      vehicles: DRIVABLE_CAR_SPAWNS.length, vehicleTypes: Object.keys(VEHICLE_TYPES),
+      roadNodes: ROAD_NODES.length, roadEdges: ROAD_ADJ.reduce((s, a) => s + a.length, 0) / 2,
+    };
+  },
+  get audioState() { return Sound.getState(); },
+  get minimapIcons() { return getMinimapIcons(); },
   validateCity,
   /** 把整张静态城市缩成小图（dataURL），用于检查全城布局 */
   mapPreview(maxSize = 1400) {
@@ -4184,9 +5922,15 @@ window.__NEON_HEIST__ = {
   pause() { pauseGame(); },
   resume() { resumeGame(); },
   attack() { return tryAttack(); },
-  simulate(seconds) { simulate(seconds); return this.snapshot; },
+  simulate(seconds, step = 1 / 60) { simulate(seconds, step); return this.snapshot; },
   teleport(x, y) {
     if (!game.player) return;
+    // 调试传送优先作为「步行传送」：若正在驾驶，先把司机从车里摘出来再放到坐标上
+    if (game.drivingCarId !== null) {
+      const car = getDrivingCar();
+      if (car) { car.driver = null; car.occupied = false; car.throttle = 0; car.handbrake = false; car.vx = 0; car.vy = 0; car.speed = 0; car.forwardSpeed = 0; }
+      game.drivingCarId = null; game.driveState = '驻车';
+    }
     game.player.x = x; game.player.y = y; game.player.vx = 0; game.player.vy = 0;
     rebuildFlow(x, y); game.flowPlayerKey = navCellKey(x, y); snapCameraToPlayer();
   },
@@ -4205,13 +5949,97 @@ window.__NEON_HEIST__ = {
         const a = i * Math.PI / 8;
         const x = n.x + Math.cos(a) * rad, y = n.y + Math.sin(a) * rad;
         if (x < 30 || y < 30 || x > WORLD.w - 30 || y > WORLD.h - 30) continue;
-        if (hitsObstacle(x, y, PLAYER_RADIUS + 1) || getHideoutAt(x, y)) continue;
+        if (footPositionBlocked(x, y) || getHideoutAt(x, y)) continue;
         game.player.x = x; game.player.y = y; game.player.vx = 0; game.player.vy = 0;
         rebuildFlow(x, y); game.flowPlayerKey = navCellKey(x, y); snapCameraToPlayer();
         return true;
       }
     }
     return false;
+  },
+
+  /* ---------------- 2.0 车辆调试 / 自动化接口 ---------------- */
+  /** 把步行玩家放到指定车辆旁边一个合法的下车落点（不自动上车）；id 可为数字或省略=第一辆空车 */
+  placeNearCar(id, preferSide = 1) {
+    if (!game.player || game.drivingCarId !== null) return false;
+    const car = id === undefined ? game.cars.find(c => !c.driver) : game.cars.find(c => c.id === id);
+    if (!car) return false;
+    for (const side of [preferSide, -preferSide]) {
+      const pt = getCarExitPoint(car, side);
+      if (isVehicleExitSpotFree(car, pt.x, pt.y)) {
+        game.player.x = pt.x; game.player.y = pt.y; game.player.vx = 0; game.player.vy = 0; game.player.angle = car.angle;
+        rebuildFlow(pt.x, pt.y); game.flowPlayerKey = navCellKey(pt.x, pt.y); snapCameraToPlayer();
+        return true;
+      }
+    }
+    return false;
+  },
+  /** 调试：让玩家立刻上指定车（仍然检查车辆存在、空载和距离；配合 placeNearCar 或真实 E 键使用） */
+  enterCar(id) {
+    const car = id === undefined ? null : game.cars.find(c => c.id === id);
+    return tryEnterVehicle(car);
+  },
+  /** 调试：尝试正常下车（会检查速度与两侧碰撞） */
+  exitCar() { return tryExitVehicle(); },
+  /** 调试：重置某辆车的状态/位置（用于碰撞、帧率测试布局；默认选中的是玩家车或指定 id） */
+  teleportCar(id, x, y, angle, vx = 0, vy = 0) {
+    const car = (id === null || id === undefined) ? (getDrivingCar() || game.cars[0]) : (game.cars.find(c => c.id === id) || game.policeCars.find(c => c.id === id));
+    if (!car) return false;
+    car.x = x; car.y = y;
+    if (Number.isFinite(angle)) car.angle = angle;
+    car.vx = Number.isFinite(vx) ? vx : 0; car.vy = Number.isFinite(vy) ? vy : 0;
+    car.speed = Math.hypot(car.vx, car.vy);
+    car.forwardSpeed = car.vx * Math.cos(car.angle) + car.vy * Math.sin(car.angle);
+    car.lateralSpeed = -car.vx * Math.sin(car.angle) + car.vy * Math.cos(car.angle);
+    car.steerAngle = 0; car.lean = 0; car.blocked = false; car.path = []; car.direct = false; car.navTimer = 0;
+    if (car.id === game.drivingCarId) {
+      game.player.x = x; game.player.y = y; game.player.vx = car.vx; game.player.vy = car.vy;
+      game.player.angle = car.angle; rebuildFlow(x, y); game.flowPlayerKey = navCellKey(x, y); snapCameraToPlayer();
+    }
+    return true;
+  },
+  /** 调试：直接设置当前按住的驾驶/移动键（做确定性物理对比时用；正常游玩用真实键盘） */
+  holdKeys(codes = []) { keys.clear(); for (const c of codes) keys.add(c); },
+  /** 调试：把某个步行警员挪到指定位置（测试驾驶/步行逮捕边界用，正常游戏不会调用） */
+  teleportCop(id, x, y) {
+    const c = game.cops.find(v => v.id === id);
+    if (!c) return false;
+    c.x = x; c.y = y; c.tx = null; c.ty = null; c.direct = false; c.stuckT = 0; c.vehicleHitAt = 0;
+    return true;
+  },
+  /** 调试：查询某辆车旁边能不能下车（返回两侧四元组） */
+  exitInfo() {
+    const car = getDrivingCar(); if (!car) return null;
+    const r = getCarExitPoint(car, 1), l = getCarExitPoint(car, -1);
+    return {
+      speed: +Math.hypot(car.vx, car.vy).toFixed(2), speedLimit: CAR_EXIT_MAX_SPEED,
+      rightFree: isVehicleExitSpotFree(car, r.x, r.y), leftFree: isVehicleExitSpotFree(car, l.x, l.y),
+      right: { x: +r.x.toFixed(1), y: +r.y.toFixed(1) }, left: { x: +l.x.toFixed(1), y: +l.y.toFixed(1) },
+    };
+  },
+  /** 调试：检查当前状态里的关键数值是否全部有限（NaN/Infinity 检查） */
+  finiteCheck() {
+    const p = game.player;
+    if (!p) return false;
+    const nums = [p.x, p.y, p.angle, p.vx, p.vy, game.time, cam.x, cam.y, cam.zoom];
+    for (const car of game.cars.concat(game.policeCars)) {
+      nums.push(car.x, car.y, car.angle, car.vx, car.vy, car.forwardSpeed, car.lateralSpeed, car.speed, car.steerAngle, car.lean, car.maxSpeed);
+    }
+    return nums.every(Number.isFinite);
+  },
+  /** 调试：对当前玩家状态一步推进，不依赖主循环（用于测试暂停/恢复等） */
+  setPlayerVelocity(vx, vy) { if (game.player && game.drivingCarId === null) { game.player.vx = vx; game.player.vy = vy; } },
+  /** 调试：检查某辆车是否压进建筑/藏身处或与其它车重叠 */
+  carCollisionInfo(id) {
+    const car = (id === null || id === undefined) ? (getDrivingCar() || game.cars[0]) : (game.cars.find(c => c.id === id) || game.policeCars.find(c => c.id === id));
+    if (!car) return null;
+    const hitsStatic = vehicleHitsStatic(car);
+    let overlapVehicle = null;
+    for (const other of game.cars.concat(game.policeCars)) {
+      if (other === car) continue;
+      if (obbHitsOBB(car, other)) { overlapVehicle = other.id; break; }
+    }
+    return { id: car.id, hitsStatic, overlapVehicle, x: +car.x.toFixed(2), y: +car.y.toFixed(2), angle: +car.angle.toFixed(3) };
   },
 };
 
