@@ -45,6 +45,11 @@ const game = {
   driveWarnUntil: 0,
   driveState: '驻车',
   sirenCar: null,          // 当前用于警笛声道的最近警车
+  // ---- 3.0 车辆犯罪互动 ----
+  carRobs: 0,              // 本局车内抢劫成功次数（与总得手数 game.robs 分开统计）
+  carRobEval: null,        // 当前驾驶状态下最近一次车窗抢劫评估（HUD / 调试共用）
+  carRobMsg: null,         // 驾驶 HUD 的临时抢劫反馈 {text, kind, until}
+  lastCarRob: null,        // 最近一次车内抢劫结果（调试 / 回归测试用）
 };
 
 /* ---------------- 路线（折线）采样 ---------------- */
@@ -123,6 +128,8 @@ function buildNpc(rng, routeIndex, s, dir, speedOverride) {
     x: p.x, y: p.y, angle: dirAngle, moving: true, walkPhase: rng() * TAU,
     look, scale: 0.96 + rng() * 0.18,
     money: randomWallet(), refill: 0, panic: 0, bubble: 0, bubbleType: '',
+    // 3.0：记录被抢来源与时间；debugAnchor 仅由自动化调试接口设置，正常游玩始终为 null
+    lastRobbedAt: -1, lastRobbedBy: null, debugAnchor: null,
   };
   return n;
 }
@@ -180,6 +187,8 @@ function createVehicleBase(id, spec, opts) {
     wheelSpin: 0, lean: 0, collisionCd: 0, hitCd: 0, scrapeCd: 0, smokeTimer: 0,
     lastImpact: 0, blocked: false, driftTimer: 0, lateralSpeed: 0, yawRate: 0,
     prevHandbrake: false, accelSoundCd: 0, lastBlocker: null, exhaustTimer: 0,
+    // 3.0：车窗抢劫的伸手动画（robSide：+1 右侧 / -1 左侧 / 0 无）
+    robAnim: 0, robSide: 0,
     seed: (id * 1.37 + (opts.x || 0) * 0.013) % TAU,
   };
 }
@@ -259,7 +268,8 @@ function spawnChaser() {
   let candidates = [];
   for (const q of SPAWN_POINTS) {
     const d2 = dist2(q.x, q.y, p.x, p.y);
-    if (d2 < 560 * 560) continue;
+    // 3.0：增援从更远的街区赶来（≥680px），给刚得手的玩家留出反应/逃进藏身处的时间，避免刚作案就被贴脸逮捕
+    if (d2 < 680 * 680) continue;
     let crowded = false;
     for (const c of game.cops) {
       if (c.status !== 'retreat' && dist2(q.x, q.y, c.x, c.y) < 46 * 46) { crowded = true; break; }

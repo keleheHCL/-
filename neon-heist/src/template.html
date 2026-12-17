@@ -399,6 +399,14 @@ kbd {
 .drive-hints { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 13px; margin-top: 6px; color: #c9cde0; font-size: 11px; line-height: 1.45; }
 .drive-hints span { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
 .drive-hints kbd { margin: 0 1px; padding: 1px 5px; min-width: 18px; border-radius: 5px; font-size: 9.5px; }
+/* 3.0：车窗抢劫交互行（目标提示 / 车速太快 / 成功 / 失败反馈共用这一行） */
+.drive-interact { margin-top: 5px; padding-top: 4px; border-top: 1px dashed rgba(255, 255, 255, 0.11); color: #c9cde0; font-size: 11px; font-weight: 600; line-height: 1.4; }
+.drive-hud.is-crime { border-color: rgba(255, 209, 102, 0.62); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.32), 0 0 22px rgba(255, 209, 102, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.06); }
+.drive-hud.is-crime .drive-interact { color: #ffe39a; font-weight: 800; }
+.drive-hud.is-crime-ok { border-color: rgba(96, 230, 166, 0.66); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.32), 0 0 22px rgba(96, 230, 166, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.06); }
+.drive-hud.is-crime-ok .drive-interact { color: #a8ffd2; font-weight: 800; }
+.drive-hud.is-crime-bad { border-color: rgba(255, 110, 120, 0.55); }
+.drive-hud.is-crime-bad .drive-interact { color: #ffb6bd; font-weight: 700; }
 .drive-warn { display: none; margin-top: 5px; color: #ffb6bd; font-size: 11.5px; font-weight: 700; line-height: 1.4; }
 .drive-hud.is-warn { border-color: rgba(255, 110, 120, 0.62); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.32), 0 0 22px rgba(255, 92, 121, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.06); }
 .drive-hud.is-warn .drive-warn { display: block; }
@@ -980,6 +988,7 @@ kbd {
   .drive-hints { gap: 3px 7px; margin-top: 4px; font-size: 9.5px; }
   .drive-hints kbd { min-width: 15px; padding: 0 4px; font-size: 8.5px; }
   .drive-keys { display: none !important; }
+  .drive-interact { margin-top: 3px; padding-top: 3px; font-size: 9.5px; line-height: 1.35; }
   .drive-warn { margin-top: 3px; font-size: 9.5px; }
   .banner { top: 106px; min-width: 0; width: max-content; max-width: calc(100vw - 24px); padding: 8px 18px 9px; }
   .banner strong { font-size: 14px; }
@@ -1055,7 +1064,7 @@ kbd {
 
     <div class="controls-hint" aria-label="操作提示">
       <span><kbd>WASD</kbd> 移动</span>
-      <span><kbd>SPACE</kbd> 抢钱</span>
+      <span><kbd>SPACE</kbd> 抢钱 / 劫道</span>
       <span><kbd>E</kbd> 上下车</span>
       <span><kbd>P</kbd> 暂停</span>
     </div>
@@ -1074,8 +1083,10 @@ kbd {
       <div class="drive-hints">
         <span>按 <kbd>E</kbd> 下车</span>
         <span>按住 <kbd>SHIFT</kbd> 手刹漂移</span>
+        <span><kbd>空格</kbd> 车窗抢劫</span>
         <span class="drive-keys"><kbd>W</kbd><kbd>S</kbd> 油门 / 刹车倒车 · <kbd>A</kbd><kbd>D</kbd> 转向</span>
       </div>
+      <div class="drive-interact" id="driveInteract" role="status" aria-live="polite"></div>
       <div class="drive-warn" id="driveWarn" role="status"></div>
     </section>
 
@@ -1105,7 +1116,7 @@ kbd {
     <div class="start-wrap">
       <div class="start-card">
         <div class="hero">
-          <div class="kicker"><span class="kicker-dot"></span>MIDNIGHT IN NEON CITY · 2.0</div>
+          <div class="kicker"><span class="kicker-dot"></span>MIDNIGHT IN NEON CITY · 3.0</div>
           <h1 class="logo" id="gameTitle"><span class="logo-cn">霓虹追缉</span><span class="logo-en">NEON HEIST</span></h1>
           <p class="lede">今晚，整座夜猫城都是你的提款机。<br><span>直到警笛响起。</span></p>
           <div class="chips" aria-label="游戏特点">
@@ -1125,7 +1136,7 @@ kbd {
             </li>
             <li class="step">
               <span class="step-no">02</span>
-              <div><h3>抢钱 <small>GRAB</small></h3><p>靠近路人按 <kbd>空格</kbd> 当场得手。每次得手，<strong>通缉 +1 ★</strong>。</p></div>
+              <div><h3>抢钱 <small>GRAB</small></h3><p>靠近路人按 <kbd>空格</kbd> 当场得手；低速停在路人身侧也能摇下车窗抢。<span class="nb">每次得手</span>，<strong>通缉 +1 ★</strong>。</p></div>
             </li>
             <li class="step">
               <span class="step-no">03</span>
@@ -1137,17 +1148,17 @@ kbd {
             </li>
             <li class="step">
               <span class="step-no">05</span>
-              <div><h3>驾驶 <small>DRIVE</small></h3><p>靠近车按 <kbd>E</kbd> 上车：<kbd>W</kbd>/<kbd>S</kbd> 油门刹车倒车，<kbd>A</kbd>/<kbd>D</kbd> 转向，<kbd>Shift</kbd> 手刹甩尾。低速再按 <kbd>E</kbd> 下车；3★ 起警车会追上来。</p></div>
+              <div><h3>驾驶 <small>DRIVE</small></h3><p>靠近车按 <kbd>E</kbd> 上车：<kbd>W</kbd>/<kbd>S</kbd> 油门刹车倒车，<kbd>A</kbd>/<kbd>D</kbd> 转向，<kbd>Shift</kbd> 手刹甩尾。低速停到路人侧面按 <kbd>空格</kbd> 车窗抢劫；低速再按 <kbd>E</kbd> 下车；3★ 起警车会追上来。</p></div>
             </li>
           </ol>
         </div>
 
         <div class="start-cta">
           <button class="btn btn-primary" id="startBtn" type="button"><span>开始行动</span><kbd class="btn-key">ENTER</kbd></button>
-          <p class="cta-note">抢一轮就收手，还是开辆车把夜猫城掏空？<b>每次得手都会招来更多警员，3★ 起还有警车追捕</b>。想进藏身处消星，记得先下车。</p>
+          <p class="cta-note">抢一轮就收手，还是摇下车窗沿街搜刮？<b>每次得手都会招来更多警员，3★ 起还有警车追捕</b>。想进藏身处消星，记得先下车。</p>
         </div>
       </div>
-      <div class="start-footer">单文件 · 零依赖 · 纯 Canvas 2D · 2.0 车辆追缉 &nbsp;|&nbsp; P 暂停 · M 静音</div>
+      <div class="start-footer">单文件 · 零依赖 · 纯 Canvas 2D · 3.0 车辆犯罪 &nbsp;|&nbsp; P 暂停 · M 静音</div>
     </div>
   </div>
 

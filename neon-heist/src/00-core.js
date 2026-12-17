@@ -119,6 +119,16 @@ const CAR_HIT_COOLDOWN = 0.8;          // 行人被同一辆车反复碰撞的�
 const CAR_COLLISION_CD = 0.16;         // 碰撞音效/火花的最小触发间隔
 const CAR_FOOT_ARREST_SPEED = 35;      // 车几乎停住时，步行警员可以拉开车门逮捕
 const CAR_FOOT_ARREST_PAD = 18;        // 步行警员到车身多近可以抓司机
+
+/* ---------------- 3.0 车辆犯罪：车窗抢劫（Vehicle Crime） ----------------
+   低速 + 车侧车窗位 + 视线无遮挡 + 按空格 才会出手；阈值/范围都集中在这里。 */
+const CAR_ROB_MAX_SPEED = 35;          // 车内抢劫允许的最大车速（总速度 px/s，初始建议 35）
+const CAR_ROB_SIDE_REACH = 54;         // NPC 中心到车身侧面的最大横向距离 px（车窗伸手范围）
+const CAR_ROB_LENGTH_PAD = 10;         // 沿车身方向允许超出车头/车尾的容差 px（并排停靠时车角也能够到）
+const CAR_ROB_SIDE_INSET = 6;          // NPC 可略贴进车身投影的容差 px
+const CAR_ROB_ANIM = 0.3;              // 车窗伸手动画时长（秒）
+const CAR_ROB_PANIC_RADIUS = 125;      // 车内抢劫时附近路人惊慌的半径 px
+const CAR_ROB_WITNESS_RANGE = 220;     // 附近步行警员目击反馈的感知半径 px
 const POLICE_CAR_COUNT = [0, 0, 0, 1, 2, 3];            // 通缉 0~5★ 同时出动的警车数（3★ 起）
 const POLICE_CAR_MAX_SPEED = [0, 0, 0, 312, 342, 372];  // 各星警车极速 px/s：3★ 已快过普通轿车，5★ 逼近跑车（4/5★ 追得更凶）
 const POLICE_CAR_ACCEL = 228;          // 警车加速度 px/s²

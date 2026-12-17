@@ -145,7 +145,12 @@ window.__NEON_HEIST__ = {
       hideTimer: +game.hideTimer.toFixed(3),
       player: p ? { x: +p.x.toFixed(1), y: +p.y.toFixed(1), angle: +p.angle.toFixed(3), vx: +p.vx.toFixed(1), vy: +p.vy.toFixed(1), attackAnim: +p.attackAnim.toFixed(3) } : null,
       cops: game.cops.map(c => ({ id: c.id, x: +c.x.toFixed(1), y: +c.y.toFixed(1), angle: +c.angle.toFixed(3), status: c.status, fade: +c.fade.toFixed(2) })),
-      npcs: game.npcs.map(n => ({ id: n.id, x: +n.x.toFixed(1), y: +n.y.toFixed(1), money: n.money, refill: +n.refill.toFixed(1), panic: +n.panic.toFixed(2), bubble: +n.bubble.toFixed(2) })),
+      npcs: game.npcs.map(n => ({
+        id: n.id, x: +n.x.toFixed(1), y: +n.y.toFixed(1), money: n.money, refill: +n.refill.toFixed(1),
+        panic: +n.panic.toFixed(2), bubble: +n.bubble.toFixed(2),
+        lastRobbedBy: n.lastRobbedBy || null, lastRobbedAt: +n.lastRobbedAt.toFixed?.(2) ?? n.lastRobbedAt ?? -1,
+        anchored: !!n.debugAnchor,
+      })),
       camera: { x: +cam.x.toFixed(1), y: +cam.y.toFixed(1), zoom: +cam.zoom.toFixed(3) },
       muted: game.muted,
       attackCd: +game.attackCd.toFixed(3),
@@ -159,6 +164,15 @@ window.__NEON_HEIST__ = {
       cars: game.cars.map(f),
       policeCars: game.policeCars.map(f),
       arrestedByKind: game.arrestingCop ? (game.arrestingCop.kind === 'police' ? 'police_car' : 'foot') : null,
+      // ---- 3.0 车辆犯罪扩展字段 ----
+      carRobs: game.carRobs,
+      lastCarRob: game.lastCarRob ? {
+        ...game.lastCarRob,
+        ...(game.lastCarRob.witnessIds ? { witnessIds: [...game.lastCarRob.witnessIds] } : {}),
+        ...(game.lastCarRob.scaredIds ? { scaredIds: [...game.lastCarRob.scaredIds] } : {}),
+      } : null,
+      carRobMsg: game.carRobMsg && game.time < game.carRobMsg.until ? { text: game.carRobMsg.text, kind: game.carRobMsg.kind, until: +game.carRobMsg.until.toFixed(2) } : null,
+      carRobState: game.carRobEval ? publicCarRobEval(game.carRobEval) : null,
     };
   },
   get city() {
@@ -170,6 +184,49 @@ window.__NEON_HEIST__ = {
   },
   get audioState() { return Sound.getState(); },
   get minimapIcons() { return getMinimapIcons(); },
+  /** 3.0 调试：当前车窗抢劫评估（含附近每个侧窗范围内 NPC 的相对位置/是否被挡/是否空钱包） */
+  get vehicleCrime() { return publicCarRobEval(evaluateVehicleRobbery(getDrivingCar(), true)); },
+  /** 3.0 调试：当前驾驶车辆速度（px/s 与 km/h）及抢劫速度上限 */
+  get vehicleSpeed() {
+    const car = getDrivingCar();
+    if (!car) return null;
+    const speed = Math.hypot(car.vx, car.vy);
+    return {
+      carId: car.id, speed: +speed.toFixed(2), speedKmh: vehicleSpeedKmh(speed), forwardSpeed: +car.forwardSpeed.toFixed(2),
+      maxSpeed: car.maxSpeed, robberySpeedLimit: CAR_ROB_MAX_SPEED, lowEnoughToRob: speed <= CAR_ROB_MAX_SPEED + 1e-6,
+    };
+  },
+  /** 3.0 调试：模拟按一次空格的车内抢劫（遵守真实冷却/速度/位置/遮挡规则，返回详细结果，不改写规则） */
+  simulateCarRobbery() {
+    if (game.state !== 'playing') return { attempted: false, success: false, reason: 'not_playing' };
+    if (game.drivingCarId === null) return { attempted: false, success: false, reason: 'not_driving' };
+    if (game.attackCd > 0) return { attempted: false, success: false, reason: 'cooldown', cooldown: +game.attackCd.toFixed(3) };
+    tryAttack();
+    const r = game.lastCarRob ? { ...game.lastCarRob } : { success: false, reason: 'unknown' };
+    return { attempted: true, ...r };
+  },
+  /** 3.0 调试：查询指定 NPC 是否已被抢空 / 是否仍在冷却 / 最后一次被谁抢 */
+  npcRobbed(id) {
+    const n = game.npcs.find(v => v.id === id);
+    if (!n) return null;
+    return { id: n.id, money: n.money, refill: +n.refill.toFixed(2), robbed: n.money <= 0 && n.refill > 0, panic: +n.panic.toFixed(2), bubble: +n.bubble.toFixed(2), lastRobbedBy: n.lastRobbedBy || null, lastRobbedAt: +n.lastRobbedAt.toFixed?.(2) ?? n.lastRobbedAt ?? -1, x: +n.x.toFixed(1), y: +n.y.toFixed(1), anchored: !!n.debugAnchor };
+  },
+  /** 3.0 调试：把某个 NPC 临时固定在指定坐标（做隔墙/距离/侧窗判定的确定性测试；重开游戏即清除） */
+  placeNpcAt(id, x, y, angle = 0) {
+    const n = game.npcs.find(v => v.id === id);
+    if (!n) return false;
+    n.debugAnchor = { x, y, angle };
+    n.x = x; n.y = y; if (Number.isFinite(angle)) n.angle = angle;
+    n.moving = false; n.panic = 0; n.bubble = 0;
+    return true;
+  },
+  /** 3.0 调试：解除 NPC 的调试固定，回到原街道环线继续走 */
+  releaseNpc(id) {
+    const n = game.npcs.find(v => v.id === id);
+    if (!n) return false;
+    n.debugAnchor = null;
+    return true;
+  },
   validateCity,
   /** 把整张静态城市缩成小图（dataURL），用于检查全城布局 */
   mapPreview(maxSize = 1400) {
@@ -200,6 +257,7 @@ window.__NEON_HEIST__ = {
       const car = getDrivingCar();
       if (car) { car.driver = null; car.occupied = false; car.throttle = 0; car.handbrake = false; car.vx = 0; car.vy = 0; car.speed = 0; car.forwardSpeed = 0; }
       game.drivingCarId = null; game.driveState = '驻车';
+      game.carRobEval = null; game.carRobMsg = null; game.promptTarget = null;
     }
     game.player.x = x; game.player.y = y; game.player.vx = 0; game.player.vy = 0;
     rebuildFlow(x, y); game.flowPlayerKey = navCellKey(x, y); snapCameraToPlayer();

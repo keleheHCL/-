@@ -350,14 +350,14 @@ try {
   })()`);
   assert(carHide.driving && carHide.inH === false && carHide.hideout === null && carHide.stars === 1 && carHide.timer === 0, '即使调试把车放进藏身处矩形，驾驶中也不计藏身进度、通缉不降（车内没有无敌保护）', JSON.stringify(carHide));
 
-  // 驾驶时按空格不会抢钱 / 下车才是唯一办法
+  // 3.0：车头正前方的 NPC 不在侧窗互动区（低速+侧面的车窗抢劫见 test-vehicle-crime.mjs）；按空格仍不能隔空抢钱
   const spaceDrive = await s.eval(`(() => {
     const H=__NEON_HEIST__; H.restart();
     const npc=H.snapshot.npcs.find(v=>v.id===1); H.teleportCar(2, npc.x+60, npc.y, 0); H.placeNearCar(2); const ent=H.enterCar(2);
     H.teleportCar(2, npc.x+35, npc.y, 0);
     const before=H.snapshot; const atk=H.attack(); const after=H.snapshot; return {ent, atk, cashBefore:before.cash, cashAfter:after.cash, starsAfter:after.stars};
   })()`);
-  assert(spaceDrive.ent && spaceDrive.atk === false && spaceDrive.cashAfter === spaceDrive.cashBefore && spaceDrive.starsAfter === 0, '驾驶时不能抢钱/挥击（空格无效，必须先下车）', JSON.stringify(spaceDrive));
+  assert(spaceDrive.ent && spaceDrive.atk === false && spaceDrive.cashAfter === spaceDrive.cashBefore && spaceDrive.starsAfter === 0, '车头正前方的 NPC 不属于车窗互动区：低速按空格也不能隔空抢钱（3.0 侧面车窗规则）', JSON.stringify(spaceDrive));
 
   // ===================== 5. 稳健性 =====================
   // 5.1 高速退出被拒 + 低速下车保留惯性

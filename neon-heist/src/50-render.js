@@ -29,6 +29,7 @@ function cacheDom() {
   dom.prompt = $('prompt'); dom.promptBar = null;
   dom.driveHud = $('driveHud'); dom.driveName = $('driveName'); dom.driveType = $('driveType');
   dom.driveSpeed = $('driveSpeed'); dom.driveState = $('driveState'); dom.driveWarn = $('driveWarn');
+  dom.driveInteract = $('driveInteract');
   dom.miniMap = $('miniMap');
   dom.banner = $('banner'); dom.bannerTitle = dom.banner.querySelector('strong'); dom.bannerSub = dom.banner.querySelector('span');
   dom.startScreen = $('startScreen'); dom.startBtn = $('startBtn');
@@ -170,20 +171,27 @@ function applyStateUI() {
 }
 
 /* ---------------- 2.0 驾驶 HUD ---------------- */
+const DRIVE_HUD_STATE_CLASSES = ['is-warn', 'is-drift', 'is-crime', 'is-crime-ok', 'is-crime-bad'];
 function resetDriveHud() {
   game.driveWarn = ''; game.driveWarnUntil = 0; game.driveState = '驻车';
+  game.carRobEval = null; game.carRobMsg = null; game.promptTarget = null;
   if (dom.game) dom.game.dataset.driving = 'false';
   if (!dom.driveHud) return;
-  dom.driveHud.classList.remove('is-warn', 'is-drift');
+  dom.driveHud.classList.remove(...DRIVE_HUD_STATE_CLASSES);
   dom.driveWarn.textContent = '';
+  if (dom.driveInteract) dom.driveInteract.textContent = '';
 }
 function hideDriveHudDom() {
   if (dom.game.dataset.driving !== 'false') dom.game.dataset.driving = 'false';
-  if (dom.driveHud && dom.driveHud.classList.contains('is-warn')) {
-    dom.driveHud.classList.remove('is-warn', 'is-drift'); dom.driveWarn.textContent = '';
+  game.carRobEval = null;
+  if (dom.driveHud) {
+    const had = DRIVE_HUD_STATE_CLASSES.some(cls => dom.driveHud.classList.contains(cls));
+    if (had) dom.driveHud.classList.remove(...DRIVE_HUD_STATE_CLASSES);
+    if (dom.driveWarn.textContent) dom.driveWarn.textContent = '';
   }
+  if (dom.driveInteract && dom.driveInteract.textContent) dom.driveInteract.textContent = '';
 }
-function updateDriveHudDom(car) {
+function updateDriveHudDom(car, robEval) {
   if (!dom.driveHud || !car) return;
   if (dom.game.dataset.driving !== 'true') dom.game.dataset.driving = 'true';
   const name = car.name, type = car.spec.label;
@@ -197,7 +205,22 @@ function updateDriveHudDom(car) {
   dom.driveHud.classList.toggle('is-warn', !!warn);
   dom.driveHud.classList.toggle('is-drift', state === '手刹漂移');
   if (dom.driveWarn.textContent !== (warn || '')) dom.driveWarn.textContent = warn || '';
-  dom.driveHud.setAttribute('aria-label', `驾驶状态：${name}，${type}，${kmh} 公里每小时，${state}`);
+
+  // 3.0：车窗抢劫交互行。临时结果（成功/失败）优先显示 1.8~2.4 秒，否则显示实时目标/车速提示
+  const msg = game.carRobMsg && game.time < game.carRobMsg.until ? game.carRobMsg : null;
+  let crimeText = '', crimeCls = '';
+  if (msg) {
+    crimeText = msg.text;
+    crimeCls = msg.kind === 'ok' ? 'is-crime-ok' : msg.kind === 'bad' ? 'is-crime-bad' : 'is-crime';
+  } else if (robEval) {
+    crimeText = robEval.hint || '';
+    crimeCls = robEval.canRob ? 'is-crime' : robEval.kind === 'fast' ? 'is-crime-bad' : '';
+  }
+  if (dom.driveInteract && dom.driveInteract.textContent !== crimeText) dom.driveInteract.textContent = crimeText;
+  dom.driveHud.classList.toggle('is-crime', crimeCls === 'is-crime');
+  dom.driveHud.classList.toggle('is-crime-ok', crimeCls === 'is-crime-ok');
+  dom.driveHud.classList.toggle('is-crime-bad', crimeCls === 'is-crime-bad');
+  dom.driveHud.setAttribute('aria-label', `驾驶状态：${name}，${type}，${kmh} 公里每小时，${state}${crimeText ? '。' + crimeText : ''}`);
 }
 
 /* ---------------- 情境提示 ---------------- */
@@ -250,10 +273,15 @@ function updateLiveHud(dt) {
   let targetDanger = 0;
 
   if (drivingCar) {
-    // ---- 驾驶中：显示驾驶 HUD，不使用步行情境提示（警告显示在驾驶 HUD 的警告行） ----
-    updateDriveHudDom(drivingCar);
-    game.promptTarget = null; game.promptEmpty = null; game.promptCar = null;
+    // ---- 驾驶中：显示驾驶 HUD，不使用步行情境提示（警告/车窗抢劫提示都在驾驶 HUD 里） ----
     updatePromptHidden();
+    const robEval = evaluateVehicleRobbery(drivingCar);
+    game.carRobEval = robEval;
+    // 复用步行时给可抢目标画的脚下金色虚线环；必须放在 updatePromptHidden 之后（它会把 promptTarget 清空）
+    game.promptTarget = robEval.target || null;
+    game.promptEmpty = null; game.promptCar = null;
+    if (game.carRobMsg && game.time >= game.carRobMsg.until) game.carRobMsg = null;
+    updateDriveHudDom(drivingCar, robEval);
     let nearestCar = Infinity;
     for (const pc of game.policeCars) {
       if (pc.status === 'retreat' || pc.fade <= 0) continue;
@@ -834,6 +862,24 @@ function drawVehicle(c, car) {
   c.restore();
   if (brakeOn) {
     c.fillStyle = 'rgba(255, 90, 110, 0.16)'; fillCircle(c, -hl - 3, 0, 7, c.fillStyle);
+  }
+
+  // 3.0：车窗抢劫伸手动画（只在按下空格得手后播放 0.3s）：从对应一侧车窗伸出金色手臂 / 钱币闪光
+  if (car.robAnim > 0 && car.robSide) {
+    const k = clamp(1 - car.robAnim / CAR_ROB_ANIM, 0, 1);
+    const sy = car.robSide;
+    const rx = hl * 0.04;
+    const reach = 10 + k * CAR_ROB_SIDE_REACH * 0.78;
+    const ry = sy * (hw + reach);
+    c.save();
+    c.globalAlpha = clamp(1 - k * 0.75, 0, 1);
+    c.lineCap = 'round';
+    c.strokeStyle = '#ffe18a'; c.lineWidth = 2.6; c.shadowColor = 'rgba(255, 209, 102, 0.9)'; c.shadowBlur = 8;
+    c.beginPath(); c.moveTo(rx, sy * (hw - 1)); c.quadraticCurveTo(rx + 6 * k, sy * (hw + reach * 0.55), rx, ry); c.stroke();
+    c.shadowBlur = 0; c.fillStyle = '#ffe9a8'; fillCircle(c, rx, ry, 3.8 - k * 1.4, '#ffe9a8');
+    c.strokeStyle = 'rgba(255, 225, 138, 0.72)'; c.lineWidth = 1.5;
+    c.beginPath(); c.arc(rx, ry, 7 + k * 5, 0, TAU); c.stroke();
+    c.restore();
   }
 
   c.restore(); // 结束车身旋转坐标

@@ -29,8 +29,8 @@ function handleKeyDown(e) {
     if (e.repeat) { if (game.state === 'playing') e.preventDefault(); return; }
     if (game.state === 'playing') {
       e.preventDefault();
-      // 驾驶时空格不抢钱也不打人（只有步行才能动手）
-      if (game.drivingCarId === null) tryAttack();
+      // 3.0：空格同时是「步行抢劫」与「车内车窗抢劫」的按键，由 tryAttack 按当前状态分流，不新增键位
+      tryAttack();
     }
     else if (game.state === 'menu') { e.preventDefault(); startGame(); }
     else if (game.state === 'paused') { e.preventDefault(); resumeGame(); }
@@ -89,6 +89,11 @@ function resetRun() {
   game.driveWarnUntil = 0;
   game.driveState = '驻车';
   game.sirenCar = null;
+  // 3.0：清空车辆犯罪互动状态（每局全新）
+  game.carRobs = 0;
+  game.carRobEval = null;
+  game.carRobMsg = null;
+  game.lastCarRob = null;
   game.player = makePlayer();
   game.cars = createCars();
   game.policeCars = [];
@@ -577,6 +582,7 @@ function tryEnterVehicle(car = null) {
   p.attackAnim = 0; p.dustTimer = 0; p.moving = false;
   game.inHideout = false; game.activeHideout = null; game.hideTimer = 0;
   game.promptCar = null; game.driveWarn = ''; game.driveWarnUntil = 0; game.driveState = '驻车';
+  game.carRobEval = null; game.carRobMsg = null;
   updatePromptHidden();
   Sound.enterCar();
   Sound.engineStart();
@@ -631,6 +637,7 @@ function tryExitVehicle() {
   game.drivingCarId = null;
   p.x = spot.x; p.y = spot.y; p.vx = 0; p.vy = 0; p.angle = car.angle; p.moving = false; p.attackAnim = 0; p.dustTimer = 0;
   game.driveWarn = ''; game.driveWarnUntil = 0; game.driveState = '驻车'; game.promptCar = null;
+  game.carRobEval = null; game.carRobMsg = null;
   game.inHideout = false; game.activeHideout = null; game.hideTimer = 0;
   game.flowPlayerKey = '';
   rebuildFlow(p.x, p.y);
@@ -659,6 +666,13 @@ function updateNpcs(dt) {
         n.bubble = 0.9;
         n.bubbleType = 'refill';
       }
+    }
+    // 仅自动化调试用：把某个 NPC 临时固定在指定坐标（正常游玩 debugAnchor 永远为 null）
+    if (n.debugAnchor) {
+      n.x = n.debugAnchor.x; n.y = n.debugAnchor.y;
+      if (Number.isFinite(n.debugAnchor.angle)) n.angle = n.debugAnchor.angle;
+      n.moving = false;
+      continue;
     }
     const mult = n.panic > 0 ? 1.85 : 1;
     n.s = wrapRouteS(n.s + n.dir * n.speed * mult * dt, n.route);
@@ -1028,10 +1042,11 @@ function updateVehiclePeopleInteractions(dt) {
 }
 
 function updateVehicleTimers(dt) {
-  for (const car of game.cars) {
+  for (const car of game.cars.concat(game.policeCars)) {
     if (car.collisionCd > 0) car.collisionCd = Math.max(0, car.collisionCd - dt);
     if (car.accelSoundCd > 0) car.accelSoundCd = Math.max(0, car.accelSoundCd - dt);
     if (car.hitCd > 0) car.hitCd = Math.max(0, car.hitCd - dt);
+    if (car.robAnim > 0) car.robAnim = Math.max(0, car.robAnim - dt);
   }
 }
 
@@ -1096,9 +1111,272 @@ function nearestEmptyNpc(maxDist) {
   return best;
 }
 
+/* ---------------- 3.0 车辆犯罪：车窗抢劫 ----------------
+   共用：commitRobbery 负责发钱 / 清空钱包 / 通缉 +1★ / 警察响应；步行与车内都走它。
+   独立：evaluateVehicleRobbery 只负责判定「现在按空格能不能抢到谁」。 */
+
+/** 车身到 NPC 的连线是否被建筑或其它车辆挡住（不允许隔墙 / 隔车抢劫） */
+function carRobOccluded(car, npc) {
+  if (segmentBlocked(car.x, car.y, npc.x, npc.y)) return true;
+  const dx = npc.x - car.x, dy = npc.y - car.y;
+  const d = Math.hypot(dx, dy);
+  if (d < 0.001) return false;
+  const steps = Math.max(2, Math.ceil(d / 6));
+  const vehicles = game.cars.concat(game.policeCars);
+  const reachGuard = car.spec.halfLength + CAR_ROB_LENGTH_PAD + car.spec.halfWidth + CAR_ROB_SIDE_REACH + 12;
+  for (const other of vehicles) {
+    if (other === car) continue;
+    if (Math.hypot(other.x - car.x, other.y - car.y) > reachGuard + other.spec.halfLength) continue;
+    for (let i = 1; i < steps; i++) {
+      const t = i / steps;
+      const px = car.x + dx * t, py = car.y + dy * t;
+      if (circleHitsOBB(px, py, 0.5, other.x, other.y, other.angle, other.spec.halfLength, other.spec.halfWidth)) return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * 评估当前驾驶状态下能否实施车窗抢劫（不修改任何玩法状态）。
+ * - 低速：车辆总速度 ≤ CAR_ROB_MAX_SPEED（35 px/s，集中常量）
+ * - 位置：把 NPC 换算到车身局部坐标；必须位于车侧（左/右），沿车身方向不能超出半个车长太多
+ * - 视线：车身→NPC 不能被建筑或其它车辆挡住
+ * 返回的 target 是满足位置+视线且有 $ 的最近 NPC（速度太快时仍会返回 target，供 HUD 提示「减速再抢」）。
+ */
+function evaluateVehicleRobbery(car, detailed = false) {
+  if (!car) {
+    return {
+      active: false, carId: null, speed: 0, speedKmh: 0, speedLimit: CAR_ROB_MAX_SPEED, lowSpeed: false,
+      targetId: null, targetMoney: 0, side: 0, targetLocal: null, canRob: false, code: 'not_driving', kind: 'muted',
+      hint: '', occluded: false, emptyNear: false, ...(detailed ? { near: [] } : {}),
+    };
+  }
+  const speed = Math.hypot(car.vx, car.vy);
+  const lowSpeed = Number.isFinite(speed) && speed <= CAR_ROB_MAX_SPEED + 1e-6;
+  const ca = Math.cos(car.angle), sa = Math.sin(car.angle);
+  const hl = car.spec.halfLength, hw = car.spec.halfWidth;
+  let target = null, bestScore = Infinity, targetSide = 0, targetLocal = null;
+  let occluded = false, emptyNear = false, robbableInZone = false;
+  const near = detailed ? [] : null;
+
+  for (const n of game.npcs) {
+    const dx = n.x - car.x, dy = n.y - car.y;
+    const lx = dx * ca + dy * sa;      // 沿车头方向（前正后负）
+    const ly = -dx * sa + dy * ca;     // 车的局部 +y 是右侧
+    const lateral = Math.abs(ly);
+    const inSideZone = Math.abs(lx) <= hl + CAR_ROB_LENGTH_PAD &&
+      lateral >= hw - CAR_ROB_SIDE_INSET && lateral <= hw + CAR_ROB_SIDE_REACH;
+    if (!inSideZone) continue;
+
+    const side = ly >= 0 ? 1 : -1;
+    const robbable = n.money > 0 && n.refill <= 0;
+    let reason = 'ok';
+    let eligible = false;
+    if (!robbable) {
+      reason = 'empty'; emptyNear = true;
+    } else if (carRobOccluded(car, n)) {
+      reason = 'occluded'; occluded = true;
+    } else {
+      eligible = true; robbableInZone = true;
+      // 优先离车身侧面最近的目标；同等距离靠车头更顺手
+      const score = Math.max(0, lateral - hw) + Math.abs(lx) * 0.25;
+      if (score < bestScore) { bestScore = score; target = n; targetSide = side; targetLocal = { lx: +lx.toFixed(1), ly: +ly.toFixed(1) }; }
+    }
+    if (detailed) {
+      near.push({
+        id: n.id, x: +n.x.toFixed(1), y: +n.y.toFixed(1), lx: +lx.toFixed(1), ly: +ly.toFixed(1),
+        side, inSide: true, robbable, reason, eligible, distance: +Math.max(0, lateral - hw).toFixed(1),
+      });
+    }
+  }
+
+  let code, kind, hint;
+  if (target) {
+    if (lowSpeed) {
+      code = 'ready'; kind = 'ready';
+      hint = `按 空格 车窗抢劫 · 目标 $${target.money}`;
+    } else {
+      code = 'too_fast'; kind = 'fast';
+      hint = `车速太快（${Math.round(speed)}/${CAR_ROB_MAX_SPEED} px/s）· 减速到 ${CAR_ROB_MAX_SPEED} 以下再抢`;
+    }
+  } else if (occluded) {
+    code = 'occluded'; kind = 'muted'; hint = '隔着障碍，够不到路人';
+  } else if (emptyNear) {
+    code = 'empty'; kind = 'muted'; hint = '路人的钱包已经空了 · 等 TA 缓过来';
+  } else if (!lowSpeed && robbableInZone) {
+    code = 'too_fast'; kind = 'fast'; hint = `车速太快 · 减速到 ${CAR_ROB_MAX_SPEED} 以下再抢`;
+  } else {
+    code = 'no_target'; kind = 'muted'; hint = '附近没有可互动目标 · 低速靠边停在路人侧面';
+  }
+
+  return {
+    active: true, carId: car.id, speed: +speed.toFixed(2), speedKmh: vehicleSpeedKmh(speed), speedLimit: CAR_ROB_MAX_SPEED,
+    lowSpeed, targetId: target ? target.id : null, targetMoney: target ? target.money : 0,
+    side: target ? targetSide : 0, targetLocal, canRob: !!(lowSpeed && target),
+    code, kind, hint, occluded, emptyNear, anyRobbableInZone: robbableInZone,
+    target: target || null, ...(detailed ? { near } : {}),
+  };
+}
+
+/** 把评估结果转成可安全序列化给调试接口的纯对象（去掉 NPC / 车辆对象引用） */
+function publicCarRobEval(e) {
+  if (!e) return null;
+  const out = {
+    active: !!e.active, carId: e.carId ?? null, speed: e.speed ?? 0, speedKmh: e.speedKmh ?? 0,
+    speedLimit: e.speedLimit ?? CAR_ROB_MAX_SPEED, lowSpeed: !!e.lowSpeed,
+    targetId: e.targetId ?? null, targetMoney: e.targetMoney ?? 0, side: e.side ?? 0,
+    targetLocal: e.targetLocal ? { ...e.targetLocal } : null, canRob: !!e.canRob,
+    code: e.code || 'no_target', kind: e.kind || 'muted', hint: e.hint || '',
+    occluded: !!e.occluded, emptyNear: !!e.emptyNear,
+  };
+  if (Array.isArray(e.near)) out.near = e.near.map(n => ({ ...n }));
+  return out;
+}
+
+/**
+ * 共用抢劫结算（步行与车内都走这里）：
+ * 清空钱包 → 冷却 24~36 秒 → NPC 惊慌 → 加现金 → 飘字/金币 → 每单 +1★ → 现有 syncPolice 响应。
+ * opts: { source:'foot'|'car', car, side, scareNearby }
+ */
+function commitRobbery(target, opts = {}) {
+  if (!target || target.money <= 0 || target.refill > 0) return null;
+  const p = game.player;
+  const source = opts.source === 'car' ? 'car' : 'foot';
+  const amount = target.money;
+
+  target.money = 0;
+  target.refill = WALLET_REFILL_MIN + Math.random() * WALLET_REFILL_SPAN;
+  target.panic = 2.0;
+  target.bubble = 1.0;
+  target.bubbleType = 'stung';
+  target.lastRobbedAt = game.time;
+  target.lastRobbedBy = source;
+
+  if (source === 'car' && opts.car) {
+    game.carRobs += 1;
+    opts.car.robAnim = CAR_ROB_ANIM;
+    opts.car.robSide = opts.side || 1;
+  }
+  game.cash += amount;
+  game.robs += 1;
+  game.shake = source === 'car' ? 0.12 : 0.16;
+  game.shakeMag = source === 'car' ? 3.2 : 4.5;
+  Sound.loot();
+  spawnCoins(target.x, target.y, amount);
+  addFloatText(target.x, target.y - 24, '+$' + amount, '#ffe18a', 19, 1.05);
+  updateMoneyHUD(true);
+
+  let starGained = false;
+  if (game.stars < MAX_STARS) {
+    game.stars += 1;
+    game.maxStars = Math.max(game.maxStars, game.stars);
+    starGained = true;
+    Sound.starUp(game.stars);
+    syncPolice();
+    animateNewStar(game.stars);
+    showWantedBanner(game.stars);
+  } else {
+    const anchor = source === 'car' && opts.car ? opts.car : p;
+    addFloatText(anchor.x, anchor.y - (source === 'car' ? 42 : 32), '已是五星通缉！', '#ff98aa', 13, 1.0);
+  }
+
+  // 车内作案：附近 NPC 惊慌（只加速逃跑，不改变钱包/路线）
+  const scaredIds = [];
+  if (opts.scareNearby) {
+    for (const other of game.npcs) {
+      if (other === target) continue;
+      if (Math.hypot(other.x - target.x, other.y - target.y) <= CAR_ROB_PANIC_RADIUS) {
+        other.panic = Math.max(other.panic, 1.6);
+        scaredIds.push(other.id);
+      }
+    }
+  }
+  return { success: true, source, amount, targetId: target.id, cash: game.cash, robs: game.robs, stars: game.stars, starGained, scaredIds };
+}
+
+/** 哪些非撤退警员在目击范围内且视线通畅（用于犯罪暴露反馈，不另建通缉系统） */
+function collectVehicleRobWitnesses(target) {
+  const ids = [];
+  for (const c of game.cops) {
+    if (c.status === 'retreat') continue;
+    if (Math.hypot(c.x - target.x, c.y - target.y) > CAR_ROB_WITNESS_RANGE) continue;
+    if (!segmentBlocked(c.x, c.y, target.x, target.y)) ids.push(c.id);
+  }
+  for (const pc of game.policeCars) {
+    if (pc.status === 'retreat' || pc.fade <= 0) continue;
+    if (Math.hypot(pc.x - target.x, pc.y - target.y) > CAR_ROB_WITNESS_RANGE) continue;
+    if (!segmentBlocked(pc.x, pc.y, target.x, target.y)) ids.push('police-car-' + pc.id);
+  }
+  return ids;
+}
+
+/** 执行一次车窗抢劫尝试（调用前由 tryAttack 处理攻击冷却并置 attackCd）；返回详细结果供调试/测试 */
+function tryVehicleRobbery() {
+  const car = getDrivingCar();
+  if (!car) return { attempted: false, success: false, reason: 'not_driving' };
+  const evalr = evaluateVehicleRobbery(car);
+  game.carRobEval = evalr;
+  const time = +game.time.toFixed(2);
+
+  // 1) 速度太快：任何情况下都不发钱
+  if (!evalr.lowSpeed) {
+    const text = `车速太快（${Math.round(evalr.speed)} px/s）！减到 ${CAR_ROB_MAX_SPEED} 以下再抢`;
+    game.carRobMsg = { text, kind: 'bad', until: game.time + 1.8 };
+    addFloatText(car.x, car.y - 40, '太快了，抓不到！', '#ffd9a8', 13, 0.9);
+    Sound.deny();
+    game.lastCarRob = { success: false, reason: 'too_fast', code: evalr.code, speed: evalr.speed, targetId: evalr.targetId, time };
+    return { attempted: true, ...game.lastCarRob, message: text };
+  }
+
+  // 2) 没有合法目标：隔墙 / 空钱包 / 附近没人，分别给出明确反馈
+  if (!evalr.target) {
+    let text, reason = evalr.code;
+    if (reason === 'occluded') {
+      text = '隔着墙或障碍，抢不到！';
+      addFloatText(car.x, car.y - 40, '隔着障碍！', '#cfd4e8', 12, 0.85);
+      Sound.swing();
+    } else if (reason === 'empty') {
+      text = '这个路人的钱包已经空了';
+      Sound.empty();
+    } else {
+      reason = reason === 'too_fast' ? 'too_fast' : 'no_target';
+      text = '附近没有可下手的目标 · 低速停在路人侧面';
+      Sound.swing();
+    }
+    game.carRobMsg = { text, kind: 'bad', until: game.time + 1.8 };
+    game.lastCarRob = { success: false, reason, code: evalr.code, speed: evalr.speed, targetId: evalr.targetId, time };
+    return { attempted: true, ...game.lastCarRob, message: text };
+  }
+
+  // 3) 成功：复用共用抢劫结算；目击者在结算前采样（此时状态仍是现场状态）
+  const target = evalr.target;
+  const witnessIds = collectVehicleRobWitnesses(target);
+  const witnessed = witnessIds.length > 0;
+  const committed = commitRobbery(target, { source: 'car', car, side: evalr.side || 1, scareNearby: true });
+  if (!committed) {
+    game.carRobMsg = { text: '钱包已经空了', kind: 'bad', until: game.time + 1.6 };
+    return { attempted: true, success: false, reason: 'empty', time };
+  }
+  const starText = committed.starGained ? '通缉 +1★' : `已是 ${MAX_STARS}★ 通缉`;
+  const text = `得手 +$${committed.amount} · ${starText} · ${witnessed ? '被警员目击！' : '路人尖叫，有人报案'}`;
+  game.carRobMsg = { text, kind: 'ok', until: game.time + 2.4 };
+  game.lastCarRob = {
+    success: true, source: 'car', targetId: target.id, amount: committed.amount, cash: committed.cash, robs: committed.robs,
+    stars: committed.stars, starGained: committed.starGained, side: evalr.side, speed: evalr.speed, lowSpeed: true,
+    witnessed, witnessIds: witnessIds.slice(), scaredIds: committed.scaredIds.slice(), time,
+  };
+  return { attempted: true, ...game.lastCarRob, message: text };
+}
+
+/** 空格统一入口：步行 = 原版抢劫/空挥；驾驶 = 车窗抢劫。返回值仍是 boolean（调试接口另有详细结果） */
 function tryAttack() {
   if (game.state !== 'playing' || game.attackCd > 0) return false;
-  if (game.drivingCarId !== null) return false; // 在车里只能专心开车，抢钱/挥击必须下车
+  if (game.drivingCarId !== null) {
+    const car = getDrivingCar();
+    if (!car) return false;
+    game.attackCd = ATTACK_COOLDOWN;
+    return !!tryVehicleRobbery().success;
+  }
   const p = game.player;
   game.attackCd = ATTACK_COOLDOWN;
   p.attackAnim = ATTACK_ANIM;
@@ -1112,35 +1390,9 @@ function tryAttack() {
     }
     return false;
   }
-
-  // 立刻转向目标并得手
+  // 立刻转向目标并得手；所有奖励/通缉/通缉星联动都在 commitRobbery 里，与 3.0 车内抢劫共用
   p.angle = Math.atan2(target.y - p.y, target.x - p.x);
-  const amount = target.money;
-  target.money = 0;
-  target.refill = WALLET_REFILL_MIN + Math.random() * WALLET_REFILL_SPAN;
-  target.panic = 2.0;
-  target.bubble = 1.0;
-  target.bubbleType = 'stung';
-
-  game.cash += amount;
-  game.robs += 1;
-  game.shake = 0.16; game.shakeMag = 4.5;
-  Sound.loot();
-  spawnCoins(target.x, target.y, amount);
-  addFloatText(target.x, target.y - 24, '+$' + amount, '#ffe18a', 19, 1.05);
-  updateMoneyHUD(true);
-
-  // 每得手一次通缉 +1 ★（封顶 5 星）；升星后立刻增加、加速追兵
-  if (game.stars < MAX_STARS) {
-    game.stars += 1;
-    game.maxStars = Math.max(game.maxStars, game.stars);
-    Sound.starUp(game.stars);
-    syncPolice();
-    animateNewStar(game.stars);
-    showWantedBanner(game.stars);
-  } else {
-    addFloatText(p.x, p.y - 32, '已是五星通缉！', '#ff98aa', 13, 1.0);
-  }
+  commitRobbery(target, { source: 'foot' });
   return true;
 }
 

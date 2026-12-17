@@ -6,11 +6,11 @@
 
 | 项目 | 简介 | 入口 |
 | --- | --- | --- |
-| **霓虹追缉 · Neon Heist 2.0** | 纯 HTML + CSS + JavaScript 的单文件俯视角开放世界小游戏：在 2000 × 2000 的夜猫城抢钱、涨通缉、藏身消星、躲开警员；**2.0 新增** 6 辆可驾驶车（轿车 / 跑车 / 厢式车）、手刹漂移、路网寻路的警车追捕、驾驶 HUD 与发动机 / 警笛合成音。Canvas 2D，零依赖。 | [打开游戏](neon-heist/neon-heist.html) · [说明与截图](neon-heist/README.md) |
+| **霓虹追缉 · Neon Heist 3.0** | 纯 HTML + CSS + JavaScript 的单文件俯视角开放世界小游戏：在 2000 × 2000 的夜猫城抢钱、涨通缉、藏身消星、躲开警员；可开 6 辆车、手刹漂移、追捕警车与路网 AI；**3.0 新增 Vehicle Crime 车窗抢劫**——低速停车靠到路人侧面按空格得手，和步行抢劫共用现金 / 通缉 / 警察响应。Canvas 2D，零依赖。 | [打开游戏](neon-heist/neon-heist.html) · [说明与截图](neon-heist/README.md) |
 
-> 提示：把 HTML 文件下载到本机后双击即可离线游玩；`neon-heist/README.md` 里有 2.0 操作、车辆 / 警车数值、源码结构、测试说明和已知限制。1.0 原版保留在提交 `ecb8b65`。
+> 提示：把 HTML 文件下载到本机后双击即可离线游玩；`neon-heist/README.md` 里有 3.0 车窗抢劫规则、车辆 / 警车数值、源码结构、测试说明和已知限制。历史版本：2.0 `c78c4f4`（tag `v2.0`）、1.0 `ecb8b65`（tag `v1.0`）。
 
-![霓虹追缉 2.0 · 驾驶与警车追捕](neon-heist/screenshots/v2-high-wanted.png)
+![霓虹追缉 3.0 · 车窗抢劫成功](neon-heist/screenshots/v3-car-rob.png)
 
 ## 目录
 
