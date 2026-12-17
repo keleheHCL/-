@@ -121,14 +121,16 @@ const CAR_FOOT_ARREST_SPEED = 35;      // 车几乎停住时，步行警员可�
 const CAR_FOOT_ARREST_PAD = 18;        // 步行警员到车身多近可以抓司机
 
 /* ---------------- 3.0 车辆犯罪：车窗抢劫（Vehicle Crime） ----------------
-   低速 + 车侧车窗位 + 视线无遮挡 + 按空格 才会出手；阈值/范围都集中在这里。 */
-const CAR_ROB_MAX_SPEED = 35;          // 车内抢劫允许的最大车速（总速度 px/s，初始建议 35）
-const CAR_ROB_SIDE_REACH = 54;         // NPC 中心到车身侧面的最大横向距离 px（车窗伸手范围）
+   低速 + 车侧车窗位 + 视线无遮挡 + 按空格 才会出手；阈值/范围都集中在这里。
+   3.1 Vehicle Experience：只放宽手感参数（实测对比 70/90/110 px/s 与 60~68px 侧距后定值），不改判定结构。 */
+const CAR_ROB_MAX_SPEED = 90;          // 3.1：缓慢行驶也能抢（总速度 px/s；90 ≈ 32.4 km/h。高速掠过仍会被拒绝）
+const CAR_ROB_SIDE_REACH = 64;         // 3.1：NPC 中心到车身侧面的最大横向距离 px（左右窗对称；不必贴死在车边）
 const CAR_ROB_LENGTH_PAD = 10;         // 沿车身方向允许超出车头/车尾的容差 px（并排停靠时车角也能够到）
 const CAR_ROB_SIDE_INSET = 6;          // NPC 可略贴进车身投影的容差 px
 const CAR_ROB_ANIM = 0.3;              // 车窗伸手动画时长（秒）
 const CAR_ROB_PANIC_RADIUS = 125;      // 车内抢劫时附近路人惊慌的半径 px
 const CAR_ROB_WITNESS_RANGE = 220;     // 附近步行警员目击反馈的感知半径 px
+const CAR_ROB_SPEED_LIMIT_KMH = Math.max(1, Math.round(CAR_ROB_MAX_SPEED * VEHICLE_KMH_FACTOR)); // HUD 限速显示（km/h，与码表一致）
 const POLICE_CAR_COUNT = [0, 0, 0, 1, 2, 3];            // 通缉 0~5★ 同时出动的警车数（3★ 起）
 const POLICE_CAR_MAX_SPEED = [0, 0, 0, 312, 342, 372];  // 各星警车极速 px/s：3★ 已快过普通轿车，5★ 逼近跑车（4/5★ 追得更凶）
 const POLICE_CAR_ACCEL = 228;          // 警车加速度 px/s²

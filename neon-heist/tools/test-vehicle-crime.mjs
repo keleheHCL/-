@@ -1,6 +1,8 @@
-// 《霓虹追缉》3.0 车辆犯罪互动（Vehicle Crime）自动化测试
+// 《霓虹追缉》3.0+ 车辆犯罪互动（Vehicle Crime）自动化测试
 // 覆盖：低速/车速过高、车窗侧位/距离/朝向、隔建筑遮挡、一次只抢一人、防重复领取、
 // 共用奖励与通缉、路人惊慌、附近警员目击与警察响应、3★ 警车接入、步行↔驾驶切换、重开重置、调试接口。
+// 3.1 说明：只更新了被 Vehicle Experience 明确调整的阈值/侧距边界（35→90 px/s 实测值、54→64px 实测值）与对应提示文案；
+// 其余断言保持原要求（防重复、遮挡、共用结算、目击、警车接入等一条不删）。
 // 使用真实 CDP 键盘事件（空格/E 等）+ window.__NEON_HEIST__ 调试摆位；不替代原 v1/v2 测试（请一起运行）。
 import { launch, sleep } from './cdp.mjs';
 import path from 'node:path';
@@ -50,8 +52,8 @@ try {
     const a=H.snapshot; const n1=a.npcs.find(n=>n.id===1); const hudDone=T.hud();
     return {ent,ev,pre:{cash:pre.cash,stars:pre.stars,robs:pre.robs,carRobs:pre.carRobs,money:n0.money},hudReady,res,a:{cash:a.cash,stars:a.stars,maxStars:a.maxStars,robs:a.robs,carRobs:a.carRobs,state:a.state,driving:a.driving,drivingCarId:a.drivingCarId},n1:{money:n1.money,refill:n1.refill,panic:n1.panic,bubble:n1.bubble,lastRobbedBy:n1.lastRobbedBy,lastRobbedAt:n1.lastRobbedAt},hudDone,last:H.npcRobbed(1),lastCarRob:a.lastCarRob,dom:{cash:document.getElementById('cashValue').textContent,robCount:document.getElementById('robCount').textContent,lit:document.querySelectorAll('.star.lit').length,wanted:document.getElementById('wantedText').textContent},finite:H.finiteCheck(),errs:0};
   })()`);
-  assert(b1.ent && b1.ev.active && b1.ev.lowSpeed && b1.ev.canRob && b1.ev.code === 'ready' && b1.ev.targetId === 1 && b1.ev.side === 1 && Math.abs(b1.ev.targetLocal.ly - 50) < 0.2 && b1.ev.targetLocal.lx === 0, '停车低速（0≤35px/s）且 NPC 在右侧车窗位（局部 ly=50）→ 判定可抢', JSON.stringify({ ent: b1.ent, ev: { speed: b1.ev.speed, limit: b1.ev.speedLimit, canRob: b1.ev.canRob, code: b1.ev.code, targetId: b1.ev.targetId, local: b1.ev.targetLocal } }));
-  assert(b1.hudReady.text.includes('按 空格 车窗抢劫') && b1.hudReady.text.includes('$' + b1.pre.money) && b1.hudReady.cls.includes('is-crime') && !b1.hudReady.cls.includes('is-crime-bad'), 'HUD 实时提示「按 空格 车窗抢劫 · 目标 $金额」并高亮车窗目标', JSON.stringify(b1.hudReady));
+  assert(b1.ent && b1.ev.active && b1.ev.lowSpeed && b1.ev.canRob && b1.ev.code === 'ready' && b1.ev.targetId === 1 && b1.ev.side === 1 && Math.abs(b1.ev.targetLocal.ly - 50) < 0.2 && b1.ev.targetLocal.lx === 0 && b1.ev.speedLimit === 90, '停车低速（0≤90px/s 实测上限）且 NPC 在右侧车窗位（局部 ly=50）→ 判定可抢', JSON.stringify({ ent: b1.ent, ev: { speed: b1.ev.speed, limit: b1.ev.speedLimit, canRob: b1.ev.canRob, code: b1.ev.code, targetId: b1.ev.targetId, local: b1.ev.targetLocal } }));
+  assert(b1.hudReady.text.includes('按 空格 车窗抢劫') && b1.hudReady.text.includes('$' + b1.pre.money) && b1.hudReady.cls.includes('is-crime') && !b1.hudReady.cls.includes('is-crime-bad'), 'HUD 实时提示「可以抢！按 空格 车窗抢劫 · 目标 $金额」并高亮车窗目标', JSON.stringify(b1.hudReady));
   assert(b1.res.success && b1.res.source === 'car' && b1.res.amount === b1.pre.money && b1.a.cash === b1.pre.cash + b1.pre.money && b1.a.robs === 1 && b1.a.carRobs === 1 && b1.a.stars === 1 && b1.a.maxStars === 1, '车内抢劫成功：金额进入原现金系统，得手数/车内得手数 +1，通缉 +1★', JSON.stringify({ res: { ok: b1.res.success, amount: b1.res.amount, starGained: b1.res.starGained }, after: b1.a }));
   assert(b1.n1.money === 0 && b1.n1.refill > 20 && b1.n1.lastRobbedBy === 'car' && b1.n1.panic > 1.2 && b1.n1.bubble > 0.3 && b1.last.robbed === true, '被抢 NPC：钱包清空、进入 24~36 秒冷却、惊慌快走并冒气泡，记录被抢来源 car（0.45s 后惊慌/气泡仍在衰减中）', JSON.stringify(b1.n1));
   assert(b1.hudDone.text.includes('得手 +$' + b1.pre.money) && b1.hudDone.text.includes('通缉 +1★') && b1.hudDone.cls.includes('is-crime-ok'), 'HUD 临时反馈显示得手金额、通缉 +1★ 与绿色成功态', JSON.stringify(b1.hudDone));
@@ -76,33 +78,33 @@ try {
   assert(b3.evEast.canRob && b3.evEast.side === 1 && Math.abs(b3.evEast.targetLocal.ly - 50) < 0.2 && b3.res.success && b3.cash > 0 && b3.star === 1, '车辆朝向参与判定：车头朝北时，世界 +x 方向是右侧车窗（局部 ly=+50）', JSON.stringify({ local: b3.evEast.targetLocal, side: b3.evEast.side, ok: b3.res.success }));
   assert(!b3.evFront.canRob && b3.evFront.code === 'no_target' && !b3.resFront.success && b3.endCash === 0 && b3.endStars === 0, '车头正前方的路人不在侧窗互动区 → 不能抢（相对位置影响能否互动）', JSON.stringify({ evFront: b3.evFront, resFront: b3.resFront, cash: b3.endCash }));
 
-  // B4 侧窗距离边界：跑车 halfWidth=15、reach=54 → 最大横向 |ly|=69 可抢，69.5 超出；沿车长方向超车头+10px 也不可
+  // B4 侧窗距离边界：跑车 halfWidth=15、reach=64 → 最大横向 |ly|=79 可抢，79.5 超出；沿车长方向超车头+10px 也不可
   const b4 = await s.eval(`(() => {
     const H=__NEON_HEIST__, T=__T3; const out={};
-    H.restart(); T.isolate(1, 770, 839); T.drive(2, 770, 770, 0); H.simulate(0.02); out.edge=H.vehicleCrime;
-    H.restart(); T.isolate(1, 770, 839.5); T.drive(2, 770, 770, 0); H.simulate(0.02); out.over=H.vehicleCrime; out.overRes=H.simulateCarRobbery(); out.overCash=H.snapshot.cash;
+    H.restart(); T.isolate(1, 770, 849); T.drive(2, 770, 770, 0); H.simulate(0.02); out.edge=H.vehicleCrime;
+    H.restart(); T.isolate(1, 770, 849.5); T.drive(2, 770, 770, 0); H.simulate(0.02); out.over=H.vehicleCrime; out.overRes=H.simulateCarRobbery(); out.overCash=H.snapshot.cash;
     H.restart(); T.isolate(1, 810.5, 820); T.drive(2, 770, 770, 0); H.simulate(0.02); out.longOver=H.vehicleCrime;
     H.restart(); T.isolate(1, 200, 770); T.drive(2, 770, 770, 0); H.simulate(0.02); out.far=H.vehicleCrime; out.farRes=H.simulateCarRobbery(); out.farCash=H.snapshot.cash;
     return out;
   })()`);
-  assert(b4.edge.canRob && b4.edge.targetId === 1 && !b4.over.canRob && b4.over.code === 'no_target' && b4.overRes.success === false && b4.overCash === 0, '车侧距离边界：|ly|=69（车身15+伸手54）可抢；69.5 超出范围 → 不能抢不加钱', JSON.stringify({ edge: { canRob: b4.edge.canRob, ly: b4.edge.targetLocal && b4.edge.targetLocal.ly }, over: { canRob: b4.over.canRob, code: b4.over.code, cash: b4.overCash } }));
+  assert(b4.edge.canRob && b4.edge.targetId === 1 && !b4.over.canRob && b4.over.code === 'no_target' && b4.overRes.success === false && b4.overCash === 0, '车侧距离边界：|ly|=79（车身15+伸手64）可抢；79.5 超出范围 → 不能抢不加钱', JSON.stringify({ edge: { canRob: b4.edge.canRob, ly: b4.edge.targetLocal && b4.edge.targetLocal.ly }, over: { canRob: b4.over.canRob, code: b4.over.code, cash: b4.overCash } }));
   assert(!b4.longOver.canRob && b4.longOver.code === 'no_target' && !b4.far.canRob && b4.far.code === 'no_target' && !b4.farRes.success && b4.farCash === 0, '沿车长方向超过车头+10px 或离车太远都不算车窗范围，不能隔空抢钱', JSON.stringify({ longOver: { canRob: b4.longOver.canRob, code: b4.longOver.code }, far: { canRob: b4.far.canRob, code: b4.far.code, cash: b4.farCash } }));
 
-  // B5 速度阈值：35px/s 及以下可抢，35.2px/s 就不允许；高速绝不给钱（即使紧贴 NPC）
+  // B5 速度阈值：90px/s 及以下可抢，90.2px/s 就不允许；高速绝不给钱（即使紧贴 NPC）
   const b5 = await s.eval(`(() => {
     const H=__NEON_HEIST__, T=__T3; const out={};
-    H.restart(); T.isolate(1, 770, 820); T.drive(2, 770, 770, 0, 35, 0); out.at35=H.vehicleCrime; const r35=H.simulateCarRobbery(); out.r35=r35; out.cash35=H.snapshot.cash; out.stars35=H.snapshot.stars;
-    // 边界判定：不经过 simulate，直接以 35.2px/s 评估，确认阈值是 <=35（而不是更高）
-    H.restart(); T.isolate(1, 770, 820); T.drive(2, 770, 770, 0, 35.2, 0); out.over35=H.vehicleCrime;
-    // 高速情景：60px/s 并继续踩油门，HUD/按下空格都必须拒绝
-    H.restart(); T.isolate(1, 770, 820); T.drive(2, 770, 770, 0, 60, 0); H.holdKeys(['KeyW']); H.simulate(0.02); H.holdKeys([]);
+    H.restart(); T.isolate(1, 770, 820); T.drive(2, 770, 770, 0, 90, 0); out.atLimit=H.vehicleCrime; const rOk=H.simulateCarRobbery(); out.rOk=rOk; out.cashOk=H.snapshot.cash; out.starsOk=H.snapshot.stars;
+    // 边界判定：不经过 simulate，直接以 90.2px/s 评估，确认阈值是 <=90（而不是更高）
+    H.restart(); T.isolate(1, 770, 820); T.drive(2, 770, 770, 0, 90.2, 0); out.overLimit=H.vehicleCrime;
+    // 高速情景：120px/s 并继续踩油门，HUD/按下空格都必须拒绝
+    H.restart(); T.isolate(1, 770, 820); T.drive(2, 770, 770, 0, 120, 0); H.holdKeys(['KeyW']); H.simulate(0.02); H.holdKeys([]);
     out.fastEv=H.vehicleCrime; out.fastHud=document.getElementById('driveInteract').textContent; const rFast=H.simulateCarRobbery(); H.simulate(0.02); const hudBad=document.getElementById('driveInteract').textContent; const sFast=H.snapshot;
     out.rFast=rFast; out.hudBad=hudBad; out.cashFast=sFast.cash; out.starsFast=sFast.stars; out.carRobsFast=sFast.carRobs; out.npcFast=sFast.npcs.find(n=>n.id===1).money;
     return out;
   })()`);
-  assert(b5.at35.lowSpeed && b5.at35.canRob && b5.r35.success && b5.cash35 > 0 && b5.stars35 === 1, '速度在阈值 35px/s（含等于）时可实施车窗抢劫', JSON.stringify({ speed: b5.at35.speed, lowSpeed: b5.at35.lowSpeed, canRob: b5.at35.canRob, ok: b5.r35.success }));
-  assert(!b5.over35.lowSpeed && !b5.over35.canRob && b5.over35.code === 'too_fast' && b5.over35.targetId === 1 && b5.over35.speedLimit === 35, '35.2px/s 刚超过阈值即判定 too_fast：不能实施抢劫，但目标仍保留供减速后互动', JSON.stringify({ over35: { speed: b5.over35.speed, speedLimit: b5.over35.speedLimit, lowSpeed: b5.over35.lowSpeed, canRob: b5.over35.canRob, code: b5.over35.code } }));
-  assert(!b5.fastEv.lowSpeed && !b5.fastEv.canRob && b5.fastEv.code === 'too_fast' && b5.fastHud.includes('车速太快') && b5.fastHud.includes('减速') && b5.rFast.attempted && !b5.rFast.success && b5.rFast.reason === 'too_fast' && b5.hudBad.includes('车速太快') && b5.hudBad.includes('35') && b5.cashFast === 0 && b5.starsFast === 0 && b5.carRobsFast === 0 && b5.npcFast > 0, '高速靠近（≈60px/s）时：HUD 先提示减速，按空格抢劫失败（too_fast），不加钱/不加星/不扣路人钱包', JSON.stringify({ ev: { speed: b5.fastEv.speed, lowSpeed: b5.fastEv.lowSpeed, canRob: b5.fastEv.canRob, code: b5.fastEv.code, hud: b5.fastHud }, rFast: b5.rFast, hudBad: b5.hudBad, cash: b5.cashFast, stars: b5.starsFast, npcMoney: b5.npcFast }));
+  assert(b5.atLimit.lowSpeed && b5.atLimit.canRob && b5.rOk.success && b5.cashOk > 0 && b5.starsOk === 1, '速度在阈值 90px/s（含等于，约 32 km/h）时可实施车窗抢劫', JSON.stringify({ speed: b5.atLimit.speed, lowSpeed: b5.atLimit.lowSpeed, canRob: b5.atLimit.canRob, ok: b5.rOk.success }));
+  assert(!b5.overLimit.lowSpeed && !b5.overLimit.canRob && b5.overLimit.code === 'too_fast' && b5.overLimit.targetId === 1 && b5.overLimit.speedLimit === 90, '90.2px/s 刚超过阈值即判定 too_fast：不能实施抢劫，但目标仍保留供减速后互动', JSON.stringify({ overLimit: { speed: b5.overLimit.speed, speedLimit: b5.overLimit.speedLimit, lowSpeed: b5.overLimit.lowSpeed, canRob: b5.overLimit.canRob, code: b5.overLimit.code } }));
+  assert(!b5.fastEv.lowSpeed && !b5.fastEv.canRob && b5.fastEv.code === 'too_fast' && b5.fastHud.includes('车速太快') && b5.fastHud.includes('减速') && b5.fastHud.includes('32') && b5.rFast.attempted && !b5.rFast.success && b5.rFast.reason === 'too_fast' && b5.hudBad.includes('车速太快') && b5.hudBad.includes('32') && b5.cashFast === 0 && b5.starsFast === 0 && b5.carRobsFast === 0 && b5.npcFast > 0, '高速靠近（≈120px/s）时：HUD 以 km/h 提示车速太快并告知 32 km/h 上限，按空格失败（too_fast），不加钱/不加星/不扣路人钱包', JSON.stringify({ ev: { speed: b5.fastEv.speed, lowSpeed: b5.fastEv.lowSpeed, canRob: b5.fastEv.canRob, code: b5.fastEv.code, hud: b5.fastHud }, rFast: b5.rFast, hudBad: b5.hudBad, cash: b5.cashFast, stars: b5.starsFast, npcMoney: b5.npcFast }));
 
   // B6 隔着建筑不能抢（跑车停在大楼东侧，NPC 固定在同侧窗距离内但楼墙横在中间）
   const b6 = await s.eval(`(() => {

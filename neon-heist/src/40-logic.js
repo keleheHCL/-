@@ -1138,7 +1138,7 @@ function carRobOccluded(car, npc) {
 
 /**
  * 评估当前驾驶状态下能否实施车窗抢劫（不修改任何玩法状态）。
- * - 低速：车辆总速度 ≤ CAR_ROB_MAX_SPEED（35 px/s，集中常量）
+ * - 低速：车辆总速度 ≤ CAR_ROB_MAX_SPEED（3.1 实测定值；HUD 用 km/h 提示，调试值仍是 px/s）
  * - 位置：把 NPC 换算到车身局部坐标；必须位于车侧（左/右），沿车身方向不能超出半个车长太多
  * - 视线：车身→NPC 不能被建筑或其它车辆挡住
  * 返回的 target 是满足位置+视线且有 $ 的最近 NPC（速度太快时仍会返回 target，供 HUD 提示「减速再抢」）。
@@ -1190,23 +1190,26 @@ function evaluateVehicleRobbery(car, detailed = false) {
     }
   }
 
+  // 反馈只优化这行字与配色：可抢 / 需要减速 / 障碍 / 空钱包 / 无目标。
+  // 码表显示 km/h，这里的限速也用 km/h，避免玩家在心算 px/s 时错过稍纵即逝的侧窗。
+  const limitKmh = CAR_ROB_SPEED_LIMIT_KMH;
   let code, kind, hint;
   if (target) {
     if (lowSpeed) {
       code = 'ready'; kind = 'ready';
-      hint = `按 空格 车窗抢劫 · 目标 $${target.money}`;
+      hint = `可以抢！按 空格 车窗抢劫 · 目标 $${target.money}`;
     } else {
       code = 'too_fast'; kind = 'fast';
-      hint = `车速太快（${Math.round(speed)}/${CAR_ROB_MAX_SPEED} px/s）· 减速到 ${CAR_ROB_MAX_SPEED} 以下再抢`;
+      hint = `车速太快（${Math.round(vehicleSpeedKmh(speed))} km/h）· 减速到 ${limitKmh} km/h 以下再抢`;
     }
   } else if (occluded) {
     code = 'occluded'; kind = 'muted'; hint = '隔着障碍，够不到路人';
   } else if (emptyNear) {
     code = 'empty'; kind = 'muted'; hint = '路人的钱包已经空了 · 等 TA 缓过来';
   } else if (!lowSpeed && robbableInZone) {
-    code = 'too_fast'; kind = 'fast'; hint = `车速太快 · 减速到 ${CAR_ROB_MAX_SPEED} 以下再抢`;
+    code = 'too_fast'; kind = 'fast'; hint = `车速太快 · 减速到 ${limitKmh} km/h 以下再抢`;
   } else {
-    code = 'no_target'; kind = 'muted'; hint = '附近没有可互动目标 · 低速靠边停在路人侧面';
+    code = 'no_target'; kind = 'muted'; hint = `附近没有可互动目标 · 靠到路人侧面（≤ ${limitKmh} km/h）`;
   }
 
   return {
@@ -1318,9 +1321,9 @@ function tryVehicleRobbery() {
   game.carRobEval = evalr;
   const time = +game.time.toFixed(2);
 
-  // 1) 速度太快：任何情况下都不发钱
-  if (!evalr.lowSpeed) {
-    const text = `车速太快（${Math.round(evalr.speed)} px/s）！减到 ${CAR_ROB_MAX_SPEED} 以下再抢`;
+  // 1) 侧窗里有可抢目标、但车速超过上限：拒绝并明确提示减速（高速掠过绝不发钱）
+  if (evalr.target && !evalr.lowSpeed) {
+    const text = `车速太快（${Math.round(vehicleSpeedKmh(evalr.speed))} km/h）！减到 ${CAR_ROB_SPEED_LIMIT_KMH} km/h 以下再抢`;
     game.carRobMsg = { text, kind: 'bad', until: game.time + 1.8 };
     addFloatText(car.x, car.y - 40, '太快了，抓不到！', '#ffd9a8', 13, 0.9);
     Sound.deny();
@@ -1328,7 +1331,8 @@ function tryVehicleRobbery() {
     return { attempted: true, ...game.lastCarRob, message: text };
   }
 
-  // 2) 没有合法目标：隔墙 / 空钱包 / 附近没人，分别给出明确反馈
+  // 2) 没有合法目标：隔墙 / 空钱包 / 附近没人，分别给出明确反馈。
+  //    先判断目标再判断车速：没人在窗边时空按空格只提示「没有目标」，不误报超速。
   if (!evalr.target) {
     let text, reason = evalr.code;
     if (reason === 'occluded') {
@@ -1340,11 +1344,20 @@ function tryVehicleRobbery() {
       Sound.empty();
     } else {
       reason = reason === 'too_fast' ? 'too_fast' : 'no_target';
-      text = '附近没有可下手的目标 · 低速停在路人侧面';
+      text = `附近没有可下手的目标 · 靠到路人侧面（≤ ${CAR_ROB_SPEED_LIMIT_KMH} km/h）`;
       Sound.swing();
     }
     game.carRobMsg = { text, kind: 'bad', until: game.time + 1.8 };
     game.lastCarRob = { success: false, reason, code: evalr.code, speed: evalr.speed, targetId: evalr.targetId, time };
+    return { attempted: true, ...game.lastCarRob, message: text };
+  }
+
+  // 3) 目标存在但（理论上）速度不合格：同样绝不出手，保证所有入口都无法绕过限速
+  if (!evalr.lowSpeed) {
+    const text = `车速太快（${Math.round(vehicleSpeedKmh(evalr.speed))} km/h）！减到 ${CAR_ROB_SPEED_LIMIT_KMH} km/h 以下再抢`;
+    game.carRobMsg = { text, kind: 'bad', until: game.time + 1.8 };
+    Sound.deny();
+    game.lastCarRob = { success: false, reason: 'too_fast', code: 'too_fast', speed: evalr.speed, targetId: evalr.targetId, time };
     return { attempted: true, ...game.lastCarRob, message: text };
   }
 
