@@ -314,8 +314,10 @@ function checkVehiclePlacement(car, x, y, angle) {
   const playerCar = car.kind === 'civilian' && car.id === game.drivingCarId ? car : getDrivingCar();
   for (const other of game.cars) {
     if (other === car) continue;
-    // 警车追捕时把玩家车留给「接触判定」处理，否则警车会在贴上前一像素被物理挡住
-    if (car.kind === 'police' && other === playerCar) continue;
+    // 警车追捕时把玩家车留给「接触判定」处理，否则警车会在贴上前一像素被物理挡住；
+    // 路边的无人停靠车也不该成为追捕的死墙（例如南港货车场入口的雾港蓝），
+    // 警车驶过时由 shoveParkedCarsForPolice 把它们撞开挪到旁边（不影响玩家车/其他车辆之间的碰撞）。
+    if (car.kind === 'police' && (other === playerCar || (other.kind === 'civilian' && !other.driver && other.id !== game.drivingCarId))) continue;
     if (obbHitsOBB(candidate, other)) return { kind: 'vehicle', other };
   }
   for (const other of game.policeCars) {
@@ -350,6 +352,36 @@ function moveVehicleSubsteps(car, dt) {
     } else {
       car.vx *= -0.06; car.vy *= -0.06;
       break;
+    }
+  }
+}
+
+/**
+ * 警车把挡路的无人民用车辆顶开：沿远离警车的方向（或侧向）寻找最近的无碰撞位置，
+ * 把停靠车挪过去并给一点被撞飞的惯性。只在警车与无人车重叠时触发，不改变玩家/民用车的物理。
+ */
+function shoveParkedCarsForPolice(car) {
+  if (car.kind !== 'police') return;
+  for (const other of game.cars) {
+    if (other.driver || other.id === game.drivingCarId) continue;
+    if (!obbHitsOBB(car, other, 1)) continue;
+    let dx = other.x - car.x, dy = other.y - car.y;
+    let len = Math.hypot(dx, dy);
+    if (len < 0.01) { dx = car.vx; dy = car.vy; len = Math.hypot(dx, dy) || 1; }
+    dx /= len; dy /= len;
+    const dirs = [[dx, dy], [-dy, dx], [dy, -dx], [-dx, -dy]];
+    let cleared = false;
+    for (const [ux, uy] of dirs) {
+      for (let d = 1.5; d <= 110; d += 1.5) {
+        const nx = other.x + ux * d, ny = other.y + uy * d;
+        if (nx < 0 || ny < 0 || nx > WORLD.w || ny > WORLD.h) continue;
+        if (checkVehiclePlacement(other, nx, ny, other.angle) !== null) continue;
+        const shove = clamp(Math.max(Math.hypot(car.vx, car.vy) * 0.65, 70), 0, 180);
+        other.x = nx; other.y = ny;
+        other.vx = ux * shove; other.vy = uy * shove; other.speed = shove;
+        cleared = true; break;
+      }
+      if (cleared) break;
     }
   }
 }
@@ -474,6 +506,7 @@ function stepVehiclePhysics(car, controls, dt) {
   const preVx = car.vx, preVy = car.vy;
   const preImpact = Math.hypot(preVx, preVy);
   moveVehicleSubsteps(car, dt);
+  if (car.kind === 'police') shoveParkedCarsForPolice(car);
   if (car.blocked) {
     car.speed = Math.hypot(car.vx, car.vy);
     car.forwardSpeed = car.vx * Math.cos(car.angle) + car.vy * Math.sin(car.angle);
@@ -1589,20 +1622,21 @@ function updateParticles(dt) {
   if (ps.length > 360) ps.splice(0, ps.length - 360);
 }
 
-/* ---------------- 摄像机 ---------------- */
+/* ---------------- 摄像机 ----------------
+   3.1：镜头允许越出地图边缘（地图外画为夜色海湾）。以前镜头死贴世界边界，玩家走到角落/东岸或南港车场时
+   会被压到屏幕最边上，正好被左上角现金、右下角小地图或底部驾驶 HUD 挡住；现在玩家始终留在屏幕中央附近，
+   四个 HUD 区域永远不会盖住车和人。 */
 function snapCameraToPlayer() {
   const p = game.player;
-  const vw = view.w / cam.zoom, vh = view.h / cam.zoom;
-  cam.x = vw >= WORLD.w ? WORLD.w / 2 : clamp(p.x, vw / 2, WORLD.w - vw / 2);
-  cam.y = vh >= WORLD.h ? WORLD.h / 2 : clamp(p.y, vh / 2, WORLD.h - vh / 2);
+  if (!p) return;
+  cam.x = p.x;
+  cam.y = p.y;
 }
 function updateCamera(dt) {
   const p = game.player;
-  const vw = view.w / cam.zoom, vh = view.h / cam.zoom;
-  const lookX = clamp(p.x + p.vx * 0.13, 0, WORLD.w);
-  const lookY = clamp(p.y + p.vy * 0.13, 0, WORLD.h);
-  const tx = vw >= WORLD.w ? WORLD.w / 2 : clamp(lookX, vw / 2, WORLD.w - vw / 2);
-  const ty = vh >= WORLD.h ? WORLD.h / 2 : clamp(lookY, vh / 2, WORLD.h - vh / 2);
+  // 保留原有的速度前瞻（朝行驶方向多看一点），但不再把镜头夹回世界矩形里
+  const tx = p.x + p.vx * 0.13;
+  const ty = p.y + p.vy * 0.13;
   const k = 1 - Math.exp(-dt * 6.2);
   cam.x += (tx - cam.x) * k;
   cam.y += (ty - cam.y) * k;

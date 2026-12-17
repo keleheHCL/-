@@ -1282,8 +1282,16 @@ function formatTime(sec) {
 /* ---------------- 核心数值（调整手感看这里） ---------------- */
 const WORLD = { w: 2000, h: 2000 };
 const WORLD_PAD = 12;                  // 地图边缘留白（撞墙后的落点）
-const ROAD_HALF = 52;                  // 半条路宽（道路总宽 104）
+const ROAD_HALF = 52;                  // 标准街道半宽（道路总宽 104）；宽路按下面的 ROAD_WIDTHS 单独配置
 const ROADS = [350, 770, 1190, 1610];  // 四条纵向、四条横向主干道的中心线
+/* 3.1 驾驶空间：道路中心线不变，只把北环（y=350）与东岸大道（x=1610）各拓宽到 152px。
+   vertical 按 x 中心线（南北走向）索引；horizontal 按 y 中心线（东西走向）索引。 */
+const ROAD_WIDTHS = {
+  vertical:   { 350: 104, 770: 104, 1190: 104, 1610: 152 },
+  horizontal: { 350: 152, 770: 104, 1190: 104, 1610: 104 },
+};
+const roadHalfX = x => (ROAD_WIDTHS.vertical[x] || ROAD_HALF * 2) / 2;   // x 处南北向道路的半宽
+const roadHalfY = y => (ROAD_WIDTHS.horizontal[y] || ROAD_HALF * 2) / 2; // y 处东西向道路的半宽
 const PLAYER_START = { x: 560, y: 770 };
 
 const PLAYER_RADIUS = 14;
@@ -1431,9 +1439,10 @@ const COP_LOOK = {
 
 const PINK = NEON.pink, CYAN = NEON.cyan, GOLD = NEON.gold, ORANGE = NEON.orange, LIME = NEON.lime, LILAC = NEON.lilac;
 
-// 四条纵向道路把 x 切成 5 列；四条横向道路把 y 切成 5 行（边缘街区略宽）
-const COL_RANGES = [[0, 298], [402, 718], [822, 1138], [1242, 1558], [1662, 2000]];
-const ROW_RANGES = [[0, 298], [402, 718], [822, 1138], [1242, 1558], [1662, 2000]];
+// 3.1：y=350 与 x=1610 两条主干道由 104 拓宽到 152px，相邻街区块各让出 24px。
+// 四条纵向道路把 x 切成 5 列；四条横向道路把 y 切成 5 行（街区块边缘即人行道外沿）。
+const COL_RANGES = [[0, 298], [402, 718], [822, 1138], [1242, 1534], [1686, 2000]];
+const ROW_RANGES = [[0, 274], [426, 718], [822, 1138], [1242, 1534], [1686, 2000]];
 const BLOCK_KINDS = [
   ['apt',       'warehouse', 'park',   'shops', 'hotel'],
   ['shops',     'apt',       'plaza',  'safeA', 'tower'],
@@ -1460,6 +1469,18 @@ const HIDEOUTS = [
   { id: 'harbor', name: '旧港暗巷', label: '旧港暗巷',   x: 1734, y: 1340, w: 176, h: 140 },
 ];
 
+/* 3.1 开放驾驶空间：两处真正的沥青装卸广场（不是假地面），对应街区块里的仓库已让位或压成沿边矮棚。
+   区域只作为铺装/标线/验证数据，不参与碰撞 —— 可驾驶范围就是几何上真实存在的空地。
+   北仓货运广场：r0c1 南半部 316×204；南港货车场：r4c4 南半部 306×224。 */
+const DRIVE_YARDS = [
+  { id: 'north', name: '北仓货运广场', x: 402, y: 70,  w: 316, h: 204, entry: 'south' },
+  { id: 'south', name: '南港货车场',   x: 1686, y: 1766, w: 306, h: 224, entry: 'west' },
+];
+function getDriveYardAt(x, y) {
+  for (const yrd of DRIVE_YARDS) if (x >= yrd.x && x <= yrd.x + yrd.w && y >= yrd.y && y <= yrd.y + yrd.h) return yrd;
+  return null;
+}
+
 function getHideoutAt(x, y) {
   for (let i = 0; i < HIDEOUTS.length; i++) {
     if (pointInRect(x, y, HIDEOUTS[i])) return HIDEOUTS[i];
@@ -1476,134 +1497,131 @@ function addB(x, y, w, h, roof, kind, label = null, sign = null) {
   buildings.push({ x, y, w, h, roof, kind, label, sign: sign || GOLD });
 }
 
-// ── 第 0 行：北区 ───────────────────────────────
-// r0c0 松石公寓（x:0..298, y:0..298）
+// ── 第 0 行：北区（3.1：y≤274）──────────────────────────────
+// r0c0 松石公寓（x:0..298, y:0..274）：南侧两栋随北环拓宽内收 14px
 addB(14, 14, 136, 136, 'rose', 'apt', '松石公寓', PINK);
 addB(170, 14, 114, 100, 'amber', 'apt', '洗衣房', CYAN);
-addB(14, 170, 82, 114, 'slate', 'apt');
-addB(116, 170, 168, 114, 'teal', 'apt', '松石东座', LIME);
-// r0c1 北仓（x:402..718）
-addB(416, 14, 170, 98, 'copper', 'warehouse', '北仓 03', GOLD);
-addB(606, 14, 98, 158, 'slate', 'warehouse', '冷库', CYAN);
-addB(416, 196, 288, 88, 'brick', 'warehouse', '夜猫物流', PINK);
+addB(14, 156, 82, 104, 'slate', 'apt');
+addB(116, 156, 168, 104, 'teal', 'apt', '松石东座', LIME);
+// r0c1 北仓货运广场（x:402..718, y:0..274）：拆掉夜猫物流、保留的两栋仓库压成北沿矮装卸棚，下方是开放沥青广场
+addB(416, 8, 146, 60, 'copper', 'warehouse', '北仓 03', GOLD);
+addB(574, 8, 132, 60, 'slate', 'warehouse', '冷库', CYAN);
 // r0c2 是松针口袋公园（无建筑）
-// r0c3 北街商铺（x:1242..1558）
+// r0c3 北街商铺（x:1242..1534, y:0..274）
 addB(1256, 14, 152, 98, 'rose', 'shops', '霓虹便利', CYAN);
-addB(1428, 14, 114, 98, 'amber', 'shops', '阿福当铺', PINK);
-addB(1256, 132, 104, 152, 'teal', 'shops', '唱片行', GOLD);
-addB(1380, 132, 162, 88, 'brick', 'shops', '茶餐厅', LIME);
-addB(1380, 240, 90, 44, 'slate', 'shops');
-// r0c4 星辰旅馆与停车楼（x:1662..2000）
-addB(1676, 14, 164, 136, 'violet', 'hotel', '星辰旅馆', PINK);
-addB(1860, 14, 126, 270, 'slate', 'tower', '停车楼', CYAN);
-addB(1676, 170, 164, 114, 'copper', 'shops', '海风咖啡', GOLD);
+addB(1424, 14, 102, 98, 'amber', 'shops', '阿福当铺', PINK);
+addB(1256, 132, 104, 128, 'teal', 'shops', '唱片行', GOLD);
+addB(1376, 132, 150, 88, 'brick', 'shops', '茶餐厅', LIME);
+addB(1376, 222, 90, 38, 'slate', 'shops');
+// r0c4 星辰旅馆与停车楼（x:1686..2000, y:0..274）
+addB(1700, 14, 150, 136, 'violet', 'hotel', '星辰旅馆', PINK);
+addB(1860, 14, 126, 246, 'slate', 'tower', '停车楼', CYAN);
+addB(1700, 166, 150, 94, 'copper', 'shops', '海风咖啡', GOLD);
 
-// ── 第 1 行 ─────────────────────────────────────
-// r1c0 夜猫百货街（x:0..298, y:402..718）
-addB(14, 416, 108, 164, 'teal', 'shops', '夜猫百货', GOLD);
-addB(142, 416, 142, 104, 'amber', 'shops', '阿婆面馆', PINK);
+// ── 第 1 行（3.1：y 426..718，北侧临街建筑从 416 内收到 430）──────
+// r1c0 夜猫百货街（x:0..298）
+addB(14, 430, 108, 138, 'teal', 'shops', '夜猫百货', GOLD);
+addB(142, 430, 142, 90, 'amber', 'shops', '阿婆面馆', PINK);
 addB(142, 540, 82, 164, 'brick', 'shops', '旧书店', CYAN);
 addB(242, 540, 42, 164, 'slate', 'apt');
 addB(14, 600, 108, 104, 'slate', 'shops', '白鹭药房', LIME);
-// r1c1 白鹭公寓群（x:402..718, y:402..718）—— 开局就在这个街区的南侧路边
-addB(416, 416, 132, 132, 'rose', 'apt', '白鹭公寓', PINK);
-addB(568, 416, 136, 72, 'amber', 'apt');
+// r1c1 白鹭公寓群（x:402..718）—— 开局就在这个街区的南侧路边；青柠公寓南墙仍为 y=704
+addB(416, 430, 132, 118, 'rose', 'apt', '白鹭公寓', PINK);
+addB(568, 430, 136, 58, 'amber', 'apt');
 addB(568, 508, 136, 102, 'teal', 'apt', '夜猫旅社', CYAN);
 addB(416, 568, 132, 136, 'slate', 'apt', '青柠公寓', GOLD);
 addB(568, 630, 136, 74, 'brick', 'apt');
-// r1c2 霓虹广场（x:822..1138, y:402..718）
-addB(836, 416, 162, 108, 'rose', 'shops', '霓虹剧场', PINK);
-addB(1018, 416, 106, 54, 'amber', 'shops', '24H', CYAN);
+// r1c2 霓虹广场（x:822..1138）
+addB(836, 430, 162, 94, 'rose', 'shops', '霓虹剧场', PINK);
+addB(1018, 430, 106, 42, 'amber', 'shops', '24H', CYAN);
 addB(836, 544, 68, 80, 'teal', 'shops');
 addB(1018, 490, 106, 134, 'slate', 'shops', '电玩城', CYAN);
 addB(836, 644, 104, 60, 'brick', 'shops');
 addB(960, 644, 164, 60, 'amber', 'shops', '周末夜市', PINK);
-// r1c3 猫眼巷后院（藏身处 1，x:1242..1558, y:402..718）
-addB(1258, 418, 284, 60, 'rose', 'hotel', '猫眼旅馆', PINK);
+// r1c3 猫眼巷后院（藏身处 1，x:1242..1534）—— 藏身处矩形保持原位，四周建筑内收但保留南侧通道
+addB(1258, 430, 260, 52, 'rose', 'hotel', '猫眼旅馆', PINK);
 addB(1258, 494, 60, 196, 'slate', 'apt');
-addB(1482, 492, 60, 118, 'teal', 'shops');
-addB(1380, 648, 162, 54, 'brick', 'shops', '老猫茶室', GOLD);
-// r1c4 新星大厦（x:1662..2000, y:402..718）
-addB(1676, 416, 164, 204, 'violet', 'tower', '新星大厦', CYAN);
-addB(1860, 416, 126, 118, 'teal', 'shops', '潮玩店', PINK);
-addB(1860, 554, 126, 66, 'brick', 'shops', '拉面馆', GOLD);
-addB(1676, 644, 148, 60, 'slate', 'shops');
-addB(1848, 644, 138, 60, 'amber', 'shops');
+addB(1482, 492, 48, 118, 'teal', 'shops');
+addB(1372, 648, 148, 54, 'brick', 'shops', '老猫茶室', GOLD);
+// r1c4 新星大厦（x:1686..2000）
+addB(1700, 430, 150, 190, 'violet', 'tower', '新星大厦', CYAN);
+addB(1866, 430, 120, 104, 'teal', 'shops', '潮玩店', PINK);
+addB(1866, 548, 120, 72, 'brick', 'shops', '拉面馆', GOLD);
+addB(1700, 634, 146, 70, 'slate', 'shops');
+addB(1862, 634, 124, 70, 'amber', 'shops');
 
-// ── 第 2 行 ─────────────────────────────────────
+// ── 第 2 行（x:1242..1534 / 1686..2000 东岸内收；左三列与上一行不变）──
 // r2c0 西岸公园（藏身处 2，无建筑，x:0..298, y:822..1138）
-// r2c1 鲸鱼汽修（x:402..718, y:822..1138）
+// r2c1 鲸鱼汽修（x:402..718）—— 保持原样：两排建筑间 100px 窄通道用于“两侧被挡无法下车”回归
 addB(416, 836, 158, 104, 'teal', 'shops', '鲸鱼汽修', CYAN);
 addB(594, 836, 110, 154, 'amber', 'warehouse');
 addB(416, 964, 104, 160, 'rose', 'shops', '轮胎店', GOLD);
 addB(620, 1050, 84, 74, 'slate', 'shops');
-// r2c2 市中心金融街（x:822..1138, y:822..1138）
+// r2c2 市中心金融街（x:822..1138）
 addB(836, 836, 148, 120, 'violet', 'tower', '夜猫银行', GOLD);
 addB(1004, 836, 120, 160, 'slate', 'tower', '鼎盛中心', CYAN);
 addB(836, 980, 88, 144, 'rose', 'shops', '金饰行', GOLD);
 addB(1004, 1016, 120, 108, 'amber', 'shops', '糕点铺', PINK);
-// r2c3 枫叶公寓（x:1242..1558, y:822..1138）
+// r2c3 枫叶公寓（x:1242..1534）
 addB(1256, 836, 128, 150, 'rose', 'apt', '枫叶公寓', GOLD);
-addB(1404, 836, 138, 116, 'amber', 'apt');
+addB(1400, 836, 126, 116, 'amber', 'apt');
 addB(1256, 1006, 84, 118, 'teal', 'shops');
 addB(1360, 1000, 110, 114, 'slate', 'apt', '东湖公寓', CYAN);
-addB(1490, 972, 52, 152, 'brick', 'apt');
-// r2c4 东岸百货（x:1662..2000, y:822..1138）
-addB(1676, 836, 174, 124, 'teal', 'tower', '东岸百货', GOLD);
+addB(1480, 972, 48, 152, 'brick', 'apt');
+// r2c4 东岸百货（x:1686..2000）
+addB(1700, 836, 160, 124, 'teal', 'tower', '东岸百货', GOLD);
 addB(1870, 836, 116, 164, 'rose', 'shops', '电影院', PINK);
-addB(1676, 990, 94, 134, 'amber', 'shops');
+addB(1700, 990, 76, 134, 'amber', 'shops');
 addB(1790, 1020, 120, 104, 'slate', 'shops', '唱片集市', CYAN);
 
-// ── 第 3 行 ─────────────────────────────────────
-// r3c0 月桂酒店街区（x:0..298, y:1242..1558）
+// ── 第 3 行（y 1242..1534，南侧临街建筑上收 24px）──────────────
+// r3c0 月桂酒店街区（x:0..298）
 addB(14, 1256, 146, 154, 'violet', 'hotel', '月桂酒店', PINK);
 addB(180, 1256, 104, 94, 'amber', 'shops', '酒馆', GOLD);
 addB(180, 1370, 104, 70, 'teal', 'shops');
-addB(14, 1430, 146, 114, 'rose', 'shops', '花店', LIME);
-addB(180, 1460, 104, 84, 'slate', 'shops');
-// r3c1 月桂庭院（藏身处 3，x:402..718, y:1242..1558）
+addB(14, 1424, 146, 104, 'rose', 'shops', '花店', LIME);
+addB(180, 1452, 104, 76, 'slate', 'shops');
+// r3c1 月桂庭院（藏身处 3，x:402..718）—— 藏身处原位；南侧建筑让出 36px 通道
 addB(418, 1258, 134, 60, 'rose', 'shops', '月桂市场', GOLD);
 addB(650, 1258, 54, 142, 'teal', 'shops');
-addB(418, 1438, 74, 106, 'brick', 'shops');
-addB(566, 1502, 138, 42, 'slate', 'shops');
-// r3c2 夜猫市场（x:822..1138, y:1242..1558）
+addB(418, 1438, 74, 92, 'brick', 'shops');
+addB(566, 1502, 138, 28, 'slate', 'shops');
+// r3c2 夜猫市场（x:822..1138）
 addB(836, 1256, 168, 114, 'brick', 'shops', '夜猫市场', GOLD);
 addB(1024, 1256, 100, 84, 'amber', 'shops');
-addB(836, 1390, 84, 154, 'teal', 'shops', '花鸟店', CYAN);
+addB(836, 1390, 84, 138, 'teal', 'shops', '花鸟店', CYAN);
 addB(1024, 1360, 100, 110, 'violet', 'shops', '旧物仓', PINK);
-// r3c3 港湾公寓（x:1242..1558, y:1242..1558）
+// r3c3 港湾公寓（x:1242..1534）
 addB(1256, 1256, 134, 154, 'slate', 'apt', '港湾公寓', CYAN);
-addB(1410, 1256, 132, 134, 'rose', 'apt');
-addB(1256, 1430, 84, 114, 'teal', 'shops');
-addB(1410, 1410, 60, 134, 'amber', 'apt');
-addB(1490, 1410, 52, 134, 'brick', 'apt');
-// r3c4 旧港暗巷（藏身处 4，x:1662..2000, y:1242..1558）
-addB(1676, 1256, 84, 62, 'violet', 'shops', '旧港杂货', GOLD);
+addB(1400, 1256, 126, 134, 'rose', 'apt');
+addB(1256, 1430, 84, 92, 'teal', 'shops');
+addB(1408, 1410, 58, 114, 'amber', 'apt');
+addB(1478, 1410, 48, 114, 'brick', 'apt');
+// r3c4 旧港暗巷（藏身处 4，x:1686..2000）—— 藏身处原位；西侧让道后保留南侧入口
+addB(1700, 1256, 84, 62, 'violet', 'shops', '旧港杂货', GOLD);
 addB(1820, 1256, 166, 56, 'copper', 'warehouse', '旧港仓', CYAN);
-addB(1676, 1338, 48, 140, 'slate', 'apt');
+addB(1688, 1338, 36, 140, 'slate', 'apt');
 addB(1928, 1332, 58, 118, 'rose', 'shops');
-addB(1800, 1500, 186, 44, 'brick', 'shops', '鱼市', PINK);
+addB(1800, 1490, 186, 40, 'brick', 'shops', '鱼市', PINK);
 
-// ── 第 4 行：南区 ───────────────────────────────
-// r4c0 南岸公园（无建筑）
-// r4c1 松林小筑（x:402..718, y:1662..2000）
-addB(416, 1676, 128, 134, 'amber', 'apt', '松林小筑', GOLD);
-addB(564, 1676, 140, 104, 'teal', 'apt');
-addB(416, 1830, 124, 156, 'rose', 'apt', '南湾公寓', PINK);
-addB(564, 1800, 140, 120, 'slate', 'apt');
+// ── 第 4 行：南区（3.1：y≥1686）─────────────────────────────
+// r4c0 南岸公园（无建筑，x:0..298, y:1686..2000）
+// r4c1 松林小筑（x:402..718）
+addB(416, 1700, 128, 134, 'amber', 'apt', '松林小筑', GOLD);
+addB(564, 1700, 140, 104, 'teal', 'apt');
+addB(416, 1854, 124, 132, 'rose', 'apt', '南湾公寓', PINK);
+addB(564, 1820, 140, 100, 'slate', 'apt');
 addB(564, 1940, 140, 46, 'brick', 'shops');
-// r4c2 南城戏院（x:822..1138, y:1662..2000）
-addB(836, 1676, 164, 118, 'violet', 'shops', '南城戏院', PINK);
-addB(1020, 1676, 104, 104, 'teal', 'shops');
+// r4c2 南城戏院（x:822..1138）
+addB(836, 1700, 164, 104, 'violet', 'shops', '南城戏院', PINK);
+addB(1020, 1700, 104, 100, 'teal', 'shops');
 addB(836, 1814, 94, 172, 'brick', 'shops', '夜宵铺', GOLD);
-addB(1020, 1800, 104, 110, 'amber', 'shops');
+addB(1020, 1820, 104, 90, 'amber', 'shops');
 addB(1020, 1930, 104, 56, 'slate', 'shops');
-// r4c3 街头篮球公园（无建筑）
-// r4c4 南港仓库（x:1662..2000, y:1662..2000）
-addB(1676, 1676, 132, 144, 'teal', 'warehouse', '南港仓', CYAN);
-addB(1860, 1676, 126, 104, 'copper', 'warehouse');
-addB(1676, 1840, 114, 146, 'brick', 'warehouse');
-addB(1830, 1800, 156, 186, 'slate', 'warehouse', '夜航船坞', GOLD);
+// r4c3 街头篮球公园（无建筑，x:1242..1534, y:1686..2000）
+// r4c4 南港货车场（x:1686..2000, y:1686..2000）：拆掉两栋无名仓库；南港仓/夜航船坞压成北沿矮棚，南侧是开放货车场
+addB(1700, 1698, 140, 64, 'teal', 'warehouse', '南港仓', CYAN);
+addB(1856, 1698, 130, 64, 'slate', 'warehouse', '夜航船坞', GOLD);
 
 /* 2.0：街上的汽车已经升级为动态实体（见 30-entities.js 的 DRIVABLE_CAR_SPAWNS），
    不再烘焙进静态地图。建筑仍是步行/警员/静态碰撞的唯一来源；车辆碰撞由 OBB 专管。 */
@@ -1892,8 +1910,9 @@ function isParkBlock(b) {
   return b.kind === 'park' || b.kind === 'safeB';
 }
 function isOnRoad(x, y) {
+  // 3.1：每条主干道有自己的宽度（x=1610 与 y=350 是 152px 宽路，其余 104px）
   for (let i = 0; i < ROADS.length; i++) {
-    if (Math.abs(x - ROADS[i]) <= ROAD_HALF || Math.abs(y - ROADS[i]) <= ROAD_HALF) return true;
+    if (Math.abs(x - ROADS[i]) <= roadHalfX(ROADS[i]) || Math.abs(y - ROADS[i]) <= roadHalfY(ROADS[i])) return true;
   }
   return false;
 }
@@ -1911,10 +1930,10 @@ function drawGrassBase(c) {
 }
 
 function drawRoads(c) {
-  // 沥青主路
+  // 沥青主路（按各路段实际宽度绘制：y=350 与 x=1610 为 152px 宽路）
   c.fillStyle = '#23263a';
-  for (const rx of ROADS) c.fillRect(rx - ROAD_HALF, 0, ROAD_HALF * 2, WORLD.h);
-  for (const ry of ROADS) c.fillRect(0, ry - ROAD_HALF, WORLD.w, ROAD_HALF * 2);
+  for (const rx of ROADS) { const h = roadHalfX(rx); c.fillRect(rx - h, 0, h * 2, WORLD.h); }
+  for (const ry of ROADS) { const h = roadHalfY(ry); c.fillRect(0, ry - h, WORLD.w, h * 2); }
 
   // 路面颗粒与修补痕
   const rng = mulberry32(0xA5FA17);
@@ -1938,65 +1957,101 @@ function drawRoads(c) {
   }
 }
 
-/** 一段道路在路口之间被截开的区间（斑马线附近不画车道线） */
-function roadIntervals() {
-  const cuts = [-84];
-  for (const v of ROADS) { cuts.push(v - 84, v + 84); }
-  cuts.push(WORLD.w + 84);
+/** 3.1：道路标线在路口处截断的区间（axis='y' 沿南北向道路纵向；axis='x' 沿东西向道路横向）。
+    路口净空跟随各条横向/纵向道路的真实半宽，宽路路口自然留出更大的空白。 */
+function roadLaneIntervals(axis) {
+  const length = axis === 'y' ? WORLD.h : WORLD.w;
+  const margin = 32, inset = 6;
+  let cursor = inset;
   const out = [];
-  for (let i = 0; i < cuts.length; i += 2) out.push([Math.max(0, cuts[i] + 6), Math.min(WORLD.w, cuts[i + 1] - 6)]);
+  for (const center of ROADS) {
+    const half = axis === 'y' ? roadHalfY(center) : roadHalfX(center);
+    const a = center - half - margin, b = center + half + margin;
+    if (a - inset > cursor) out.push([cursor, a - inset]);
+    cursor = Math.max(cursor, b + inset);
+  }
+  if (length - inset > cursor) out.push([cursor, length - inset]);
   return out.filter(([a, b]) => b - a > 20);
 }
 
-function drawRoadMarkings(c) {
-  const intervals = roadIntervals();
+/** 相邻路口之间可画车道箭头的路段中心（避开宽路路口） */
+function laneArrowCenters(axis) {
+  const centers = [];
+  for (let i = 0; i < ROADS.length - 1; i++) {
+    const a = ROADS[i] + (axis === 'y' ? roadHalfY(ROADS[i]) : roadHalfX(ROADS[i]));
+    const b = ROADS[i + 1] - (axis === 'y' ? roadHalfY(ROADS[i + 1]) : roadHalfX(ROADS[i + 1]));
+    centers.push((a + b) / 2);
+  }
+  return centers;
+}
 
-  // 双黄/单黄中心虚线 + 路缘白线
+function drawRoadMarkings(c) {
+  const yIntervals = roadLaneIntervals('y'); // 南北向道路（沿 y 轴分段）
+  const xIntervals = roadLaneIntervals('x'); // 东西向道路（沿 x 轴分段）
+
+  // 路缘白线 + 中心黄虚线 + 宽路额外车道分隔线
   c.save();
   c.lineCap = 'butt';
-  for (const rx of ROADS) {
+  const drawLaneLines = (center, half, intervals, vertical) => {
+    const edge = half - 8;
+    const wide = half > ROAD_HALF + 1;
     for (const [a, b] of intervals) {
-      c.strokeStyle = 'rgba(232, 230, 238, 0.20)'; c.lineWidth = 1.6;
-      c.beginPath(); c.moveTo(rx - 44, a); c.lineTo(rx - 44, b); c.stroke();
-      c.beginPath(); c.moveTo(rx + 44, a); c.lineTo(rx + 44, b); c.stroke();
-      c.strokeStyle = '#e5b64b'; c.lineWidth = 3; c.setLineDash([22, 20]);
-      c.beginPath(); c.moveTo(rx, a + 6); c.lineTo(rx, b - 6); c.stroke();
-      c.setLineDash([]);
+      const line = (off, color, width, dash) => {
+        c.strokeStyle = color; c.lineWidth = width; c.setLineDash(dash || []);
+        c.beginPath();
+        if (vertical) { c.moveTo(center + off, a); c.lineTo(center + off, b); }
+        else { c.moveTo(a, center + off); c.lineTo(b, center + off); }
+        c.stroke(); c.setLineDash([]);
+      };
+      // 靠路缘的白色边线
+      line(-edge, 'rgba(232, 230, 238, 0.20)', 1.6);
+      line(edge, 'rgba(232, 230, 238, 0.20)', 1.6);
+      // 中心黄色虚线
+      if (vertical) { line(0, '#e5b64b', 3, [22, 20]); }
+      else { line(0, '#e5b64b', 3, [22, 20]); }
+      // 152px 宽路：两侧各加一条白色虚线分出两条车道
+      if (wide) {
+        line(-36, 'rgba(232, 230, 238, 0.17)', 2, [12, 14]);
+        line(36, 'rgba(232, 230, 238, 0.17)', 2, [12, 14]);
+      }
     }
-  }
-  for (const ry of ROADS) {
-    for (const [a, b] of intervals) {
-      c.strokeStyle = 'rgba(232, 230, 238, 0.20)'; c.lineWidth = 1.6;
-      c.beginPath(); c.moveTo(a, ry - 44); c.lineTo(b, ry - 44); c.stroke();
-      c.beginPath(); c.moveTo(a, ry + 44); c.lineTo(b, ry + 44); c.stroke();
-      c.strokeStyle = '#e5b64b'; c.lineWidth = 3; c.setLineDash([22, 20]);
-      c.beginPath(); c.moveTo(a + 6, ry); c.lineTo(b - 6, ry); c.stroke();
-      c.setLineDash([]);
-    }
-  }
+  };
+  for (const rx of ROADS) drawLaneLines(rx, roadHalfX(rx), yIntervals, true);
+  for (const ry of ROADS) drawLaneLines(ry, roadHalfY(ry), xIntervals, false);
   c.restore();
 
-  // 每个路口的四条斑马线
+  // 每个路口的四条斑马线 + 停止线：宽度随所在道路的半宽自适应
   for (const rx of ROADS) {
+    const hx = roadHalfX(rx);
     for (const ry of ROADS) {
+      const hy = roadHalfY(ry);
+      const barsX = hx > ROAD_HALF + 1 ? 12 : 8; // 横跨南北向道路的条纹数（竖向长条）
+      const barsY = hy > ROAD_HALF + 1 ? 12 : 8; // 横跨东西向道路的条纹数（横向长条）
+      const startX = rx - ((barsX - 1) * 12 + 6) / 2;
+      const startY = ry - ((barsY - 1) * 12 + 6) / 2;
       c.fillStyle = 'rgba(233, 231, 222, 0.50)';
-      for (let i = 0; i < 8; i++) {
-        const off = -48 + i * 12;
-        c.fillRect(rx + off, ry - 80, 6, 22);
-        c.fillRect(rx + off, ry + 58, 6, 22);
-        c.fillRect(rx - 80, ry + off, 22, 6);
-        c.fillRect(rx + 58, ry + off, 22, 6);
+      // 路口北侧/南侧：跨过南北向道路的斑马线（y 方向避开横向道路半宽）
+      for (let i = 0; i < barsX; i++) {
+        const sx = startX + i * 12;
+        c.fillRect(sx, ry - hy - 28, 6, 22);
+        c.fillRect(sx, ry + hy + 6, 6, 22);
       }
-      // 停止线
+      // 路口西侧/东侧：跨过东西向道路的斑马线（x 方向避开纵向道路半宽）
+      for (let i = 0; i < barsY; i++) {
+        const sy = startY + i * 12;
+        c.fillRect(rx - hx - 28, sy, 22, 6);
+        c.fillRect(rx + hx + 6, sy, 22, 6);
+      }
+      // 停止线（在斑马线外侧再退 14px）
       c.fillStyle = 'rgba(233, 231, 222, 0.32)';
-      c.fillRect(rx + 2, ry - 94, 26, 4);
-      c.fillRect(rx - 28, ry + 90, 26, 4);
-      c.fillRect(rx - 94, ry + 2, 4, 26);
-      c.fillRect(rx + 90, ry - 28, 4, 26);
+      c.fillRect(rx + 2, ry - hy - 42, Math.min(26, hx - 8), 4);
+      c.fillRect(rx - Math.min(26, hx - 8) - 2, ry + hy + 38, Math.min(26, hx - 8), 4);
+      c.fillRect(rx - hx - 42, ry + 2, 4, Math.min(26, hy - 8));
+      c.fillRect(rx + hx + 38, ry - Math.min(26, hy - 8) - 2, 4, Math.min(26, hy - 8));
     }
   }
 
-  // 车道箭头（增加道路的方向感）
+  // 车道箭头（宽路每条方向两条车道各一个箭头，窄路保持一进一出）
   const arrow = (x, y, ang) => {
     c.save(); c.translate(x, y); c.rotate(ang);
     c.fillStyle = 'rgba(232, 230, 238, 0.24)';
@@ -2004,25 +2059,31 @@ function drawRoadMarkings(c) {
     c.beginPath(); c.moveTo(8, -6.5); c.lineTo(18, 0); c.lineTo(8, 6.5); c.closePath(); c.fill();
     c.restore();
   };
+  const vCenters = laneArrowCenters('y'); // 竖向道路上的 y 位置
   for (const rx of ROADS) {
-    const mids = [560, 980, 1400];
-    mids.forEach((my, i) => {
-      arrow(rx + 22, my + ((rx + my) % 50) - 20, i % 2 ? Math.PI / 2 : -Math.PI / 2);
-      arrow(rx - 22, my + 140, i % 2 ? -Math.PI / 2 : Math.PI / 2);
+    const offs = roadHalfX(rx) > ROAD_HALF + 1 ? [18, 52] : [22];
+    vCenters.forEach((cy, i) => {
+      for (const off of offs) {
+        arrow(rx + off, cy, i % 2 ? Math.PI / 2 : -Math.PI / 2); // 东侧车道
+        arrow(rx - off, cy, i % 2 ? -Math.PI / 2 : Math.PI / 2); // 西侧车道（反向）
+      }
     });
   }
+  const hCenters = laneArrowCenters('x'); // 横向道路上的 x 位置
   for (const ry of ROADS) {
-    const mids = [560, 980, 1400];
-    mids.forEach((mx, i) => {
-      arrow(mx + 20, ry - 22, i % 2 ? Math.PI : 0);
-      arrow(mx + 150, ry + 22, i % 2 ? 0 : Math.PI);
+    const offs = roadHalfY(ry) > ROAD_HALF + 1 ? [18, 52] : [22];
+    hCenters.forEach((cx, i) => {
+      for (const off of offs) {
+        arrow(cx, ry - off, i % 2 ? Math.PI : 0);       // 北侧车道
+        arrow(cx, ry + off, i % 2 ? 0 : Math.PI);       // 南侧车道（反向）
+      }
     });
   }
 
   // 井盖
   const rng = mulberry32(0x3A4C);
   const manholes = [[322, 560], [388, 980], [322, 1400], [1750, 190], [1838, 960], [1712, 1400],
-    [560, 378], [980, 322], [1400, 388], [560, 1190 + 190], [980, 1838], [1380, 1712], [1900, 790], [106, 1740]];
+    [560, 378], [980, 322], [1400, 388], [560, 1380], [980, 1838], [1380, 1712], [1900, 790], [106, 1740]];
   for (const [mx, my] of manholes) {
     c.fillStyle = 'rgba(3,6,14,0.32)'; fillCircle(c, mx + 2, my + 3, 9, c.fillStyle);
     c.fillStyle = '#171a2c'; fillCircle(c, mx, my, 8, c.fillStyle);
@@ -2031,6 +2092,125 @@ function drawRoadMarkings(c) {
     c.beginPath(); c.moveTo(mx - 5, my - 1); c.lineTo(mx + 5, my - 1); c.moveTo(mx - 5, my + 2.5); c.lineTo(mx + 5, my + 2.5); c.stroke();
     c.beginPath(); c.arc(mx, my, 3.2, 0, TAU); c.stroke();
   }
+}
+
+/* ---------------- 3.1 开放驾驶空间：两处沥青货场的地面与平面标线 ----------------
+   注意：这里画的都是平面铺装/地面涂装，没有实心障碍物；车场里的每一寸都是可驾驶空地。 */
+function drawArcArrowHead(c, x, y, dx, dy, size) {
+  const l = Math.hypot(dx, dy) || 1;
+  dx /= l; dy /= l;
+  const bx = x - dx * size, by = y - dy * size;
+  c.beginPath();
+  c.moveTo(x, y);
+  c.lineTo(bx - dy * size * 0.55, by + dx * size * 0.55);
+  c.lineTo(bx + dy * size * 0.55, by - dx * size * 0.55);
+  c.closePath(); c.fill();
+}
+
+/** 地面上的回旋调头虚线环 + 两个箭头（用来标记可以练习掉头/漂移的空地中心） */
+function drawYardTurnLoop(c, cx, cy, rx, ry, color, alpha) {
+  c.save();
+  c.strokeStyle = color; c.fillStyle = color; c.globalAlpha = alpha; c.lineWidth = 2.4;
+  c.setLineDash([13, 9]);
+  c.beginPath(); c.ellipse(cx, cy, rx, ry, 0, 0, TAU); c.stroke();
+  c.setLineDash([]);
+  drawArcArrowHead(c, cx + rx, cy + 1.5, 0, 1, 8);
+  drawArcArrowHead(c, cx - rx, cy - 1.5, 0, -1, 8);
+  c.restore();
+}
+
+function drawYardSurface(c, yard, seed) {
+  c.save();
+  // 沥青底面（略带蓝紫的夜色，和道路同一色系但边界清楚）
+  rrPath(c, yard.x, yard.y, yard.w, yard.h, 10);
+  c.fillStyle = '#242940'; c.fill();
+  const g = c.createLinearGradient(yard.x, yard.y, yard.x + yard.w, yard.y + yard.h);
+  g.addColorStop(0, 'rgba(255, 231, 186, 0.055)'); g.addColorStop(0.55, 'rgba(255,255,255,0)'); g.addColorStop(1, 'rgba(0, 0, 0, 0.16)');
+  c.fillStyle = g; c.fill();
+  c.save(); rrPath(c, yard.x, yard.y, yard.w, yard.h, 10); c.clip();
+  // 沥青颗粒
+  const rng = mulberry32(seed);
+  for (let i = 0; i < 520; i++) {
+    const x = yard.x + rng() * yard.w, y = yard.y + rng() * yard.h;
+    const a = 0.035 + rng() * 0.06;
+    c.fillStyle = rng() < 0.5 ? `rgba(255,255,255,${a})` : `rgba(0,0,0,${a + 0.03})`;
+    const s = 0.8 + rng() * 1.7; c.fillRect(x, y, s, s);
+  }
+  // 淡淡的修补块和旧轮胎痕（纯平面，不影响通行）
+  c.fillStyle = 'rgba(7, 10, 24, 0.18)';
+  rrPath(c, yard.x + 26, yard.y + yard.h - 56, 78, 34, 8); c.fill();
+  c.strokeStyle = 'rgba(4, 7, 16, 0.30)'; c.lineWidth = 3.2;
+  for (const [ox, oy, r, a0, a1] of [[-14, 30, 78, 0.25, 1.2], [18, 22, 70, 0.4, 1.45]]) {
+    c.beginPath(); c.ellipse(yard.x + yard.w / 2 + ox, yard.y + yard.h * 0.60 + oy, r, r * 0.62, 0, a0, a1); c.stroke();
+  }
+  c.restore();
+
+  const accent = yard.id === 'north' ? '#ffd68a' : '#8fe6ff';
+  const accentSoft = yard.id === 'north' ? 'rgba(255, 214, 138,' : 'rgba(143, 230, 255,';
+  // 朝空旷一侧的路缘保持开放，只在三面画边界提示线
+  c.strokeStyle = 'rgba(255, 240, 214, 0.13)'; c.lineWidth = 2;
+  c.beginPath();
+  if (yard.entry === 'south') {
+    c.moveTo(yard.x + 3, yard.y + yard.h - 6); c.lineTo(yard.x + 3, yard.y + 5);
+    c.lineTo(yard.x + yard.w - 3, yard.y + 5); c.lineTo(yard.x + yard.w - 3, yard.y + yard.h - 6);
+  } else {
+    c.moveTo(yard.x + 6, yard.y + 3); c.lineTo(yard.x + yard.w - 5, yard.y + 3);
+    c.lineTo(yard.x + yard.w - 5, yard.y + yard.h - 5); c.lineTo(yard.x + 6, yard.y + yard.h - 5);
+  }
+  c.stroke();
+
+  // 上方沿仓库的一排装卸车位（地面白线）
+  const bayTop = yard.y + 8, bayBottom = bayTop + 42;
+  const slotCount = 4, slotW = 70, slotsLeft = yard.x + (yard.w - slotCount * slotW) / 2;
+  c.strokeStyle = 'rgba(236, 240, 255, 0.20)'; c.lineWidth = 2;
+  c.beginPath();
+  for (let i = 0; i <= slotCount; i++) {
+    const sx = slotsLeft + i * slotW;
+    c.moveTo(sx, bayTop); c.lineTo(sx, bayBottom);
+  }
+  c.moveTo(slotsLeft + 6, bayBottom); c.lineTo(slotsLeft + slotCount * slotW - 6, bayBottom);
+  c.stroke();
+  c.font = '700 8px Consolas, monospace'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillStyle = 'rgba(230, 236, 255, 0.28)';
+  for (let i = 0; i < slotCount; i++) c.fillText('LOADING ' + String(i + 1).padStart(2, '0'), slotsLeft + slotW * (i + 0.5), bayTop + 24);
+
+  // 中心回旋环 + 地面名称
+  const cx = yard.x + yard.w / 2;
+  const cy = yard.y + yard.h - 82;
+  drawYardTurnLoop(c, cx, cy, 88, yard.id === 'north' ? 60 : 62, accent, 0.30);
+  c.save();
+  c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillStyle = accent; c.globalAlpha = 0.58;
+  c.font = `800 22px ${FONT_SIGN}`;
+  c.fillText(yard.name, cx, cy - 5);
+  c.fillStyle = accentSoft + '0.40)';
+  c.font = '700 8px Consolas, monospace';
+  c.fillText(yard.id === 'north' ? 'NORTH FREIGHT YARD  ·  TURNAROUND' : 'SOUTH DOCKS  ·  TRUCK TURNAROUND', cx, cy + 15);
+  c.restore();
+  // 入口地面小箭头（朝场内）
+  c.save();
+  c.fillStyle = accentSoft + '0.34)';
+  if (yard.entry === 'south') {
+    for (const ax of [cx - 128, cx + 128]) {
+      c.save(); c.translate(ax, yard.y + yard.h - 26); c.rotate(-Math.PI / 2);
+      c.fillRect(-14, -2, 20, 4); c.beginPath(); c.moveTo(6, -6.5); c.lineTo(16, 0); c.lineTo(6, 6.5); c.closePath(); c.fill();
+      c.restore();
+    }
+  } else {
+    const ay = cy;
+    c.save(); c.translate(yard.x + 26, ay);
+    c.fillRect(-14, -2, 20, 4); c.beginPath(); c.moveTo(6, -6.5); c.lineTo(16, 0); c.lineTo(6, 6.5); c.closePath(); c.fill();
+    c.restore();
+  }
+  c.restore();
+  // 外圈描边（增强“这是一块可开的广场”的识别度）
+  rrPath(c, yard.x + 1, yard.y + 1, yard.w - 2, yard.h - 2, 10);
+  c.strokeStyle = accentSoft + '0.22)'; c.lineWidth = 1.6; c.stroke();
+  c.restore();
+}
+
+function drawDriveYards(c) {
+  for (const yard of DRIVE_YARDS) drawYardSurface(c, yard, yard.id === 'north' ? 0x0F7E17 : 0x50A7A7);
 }
 
 /* ---------------- 街区块底座（人行道 / 草坪） ---------------- */
@@ -2650,12 +2830,16 @@ function drawParkGreenery(c) {
 
 /* ---------------- 路口暖光路灯 ---------------- */
 function drawStreetLamps(c) {
-  const lampOff = ROAD_HALF + 10.5;
+  // 3.1：灯只立在路口四个街角的人行道上 —— 偏移量按该路口横/纵向道路的真实半宽；落在新建车场或贴进建筑角里的灯自动省去
   for (const rx of ROADS) {
+    const hx = roadHalfX(rx);
     for (const ry of ROADS) {
+      const hy = roadHalfY(ry);
       for (const sx of [-1, 1]) {
         for (const sy of [-1, 1]) {
-          const lx = rx + sx * lampOff, ly = ry + sy * lampOff;
+          const lx = rx + sx * (hx + 10.5), ly = ry + sy * (hy + 10.5);
+          if (DRIVE_YARDS.some(y => lx > y.x - 8 && lx < y.x + y.w + 8 && ly > y.y - 8 && ly < y.y + y.h + 8)) continue;
+          if (buildings.some(b => lx > b.x - 6 && lx < b.x + b.w + 6 && ly > b.y - 6 && ly < b.y + b.h + 6)) continue;
           // 光晕
           c.save();
           c.globalCompositeOperation = 'lighter';
@@ -2708,6 +2892,7 @@ function buildWorld() {
   drawBlockBases(worldCtx);
   drawParkGrounds(worldCtx);
   drawCourtyardDecals(worldCtx);
+  drawDriveYards(worldCtx); // 3.1 两处开放驾驶空间的地面铺装与平面标线（没有碰撞物）
   drawHideoutGrounds(worldCtx);
   drawBuildings(worldCtx);
   drawParkGreenery(worldCtx);
@@ -2798,10 +2983,14 @@ function wrapRouteS(s, route) {
 
 /* 行人环走的街区：内圈 3×3 个街区（它们的四周都是主干道） */
 const RING_BLOCKS = [[1, 1], [1, 2], [1, 3], [2, 1], [2, 2], [2, 3], [3, 1], [3, 2], [3, 3]];
+/* 3.1：y=350 与 x=1610 拓宽后，街区块的数学边界缩小了。行人的环线故意冻结在 3.0 的街区外沿，
+   不去跟随新边界 —— 这样 18 个路人的路线与相对街景的位置保持和以前一样（仍然在路缘外 16px）。 */
+const NPC_ROUTE_RANGES = [[0, 298], [402, 718], [822, 1138], [1242, 1558], [1662, 2000]];
 const NPC_ROUTES = RING_BLOCKS.map(([r, c]) => {
-  const b = blockAt(r, c);
+  const x0 = NPC_ROUTE_RANGES[c][0], x1 = NPC_ROUTE_RANGES[c][1];
+  const y0 = NPC_ROUTE_RANGES[r][0], y1 = NPC_ROUTE_RANGES[r][1];
   const off = 16; // 贴着街区外沿、在道路最边上走（像人在路边溜达）
-  return makeRoute([[b.x0 - off, b.y0 - off], [b.x1 + off, b.y0 - off], [b.x1 + off, b.y1 + off], [b.x0 - off, b.y1 + off]], true);
+  return makeRoute([[x0 - off, y0 - off], [x1 + off, y0 - off], [x1 + off, y1 + off], [x0 - off, y1 + off]], true);
 });
 
 /* 0 星时巡逻警的固定大环线（全部位于道路中心线） */
@@ -3572,8 +3761,10 @@ function checkVehiclePlacement(car, x, y, angle) {
   const playerCar = car.kind === 'civilian' && car.id === game.drivingCarId ? car : getDrivingCar();
   for (const other of game.cars) {
     if (other === car) continue;
-    // 警车追捕时把玩家车留给「接触判定」处理，否则警车会在贴上前一像素被物理挡住
-    if (car.kind === 'police' && other === playerCar) continue;
+    // 警车追捕时把玩家车留给「接触判定」处理，否则警车会在贴上前一像素被物理挡住；
+    // 路边的无人停靠车也不该成为追捕的死墙（例如南港货车场入口的雾港蓝），
+    // 警车驶过时由 shoveParkedCarsForPolice 把它们撞开挪到旁边（不影响玩家车/其他车辆之间的碰撞）。
+    if (car.kind === 'police' && (other === playerCar || (other.kind === 'civilian' && !other.driver && other.id !== game.drivingCarId))) continue;
     if (obbHitsOBB(candidate, other)) return { kind: 'vehicle', other };
   }
   for (const other of game.policeCars) {
@@ -3608,6 +3799,36 @@ function moveVehicleSubsteps(car, dt) {
     } else {
       car.vx *= -0.06; car.vy *= -0.06;
       break;
+    }
+  }
+}
+
+/**
+ * 警车把挡路的无人民用车辆顶开：沿远离警车的方向（或侧向）寻找最近的无碰撞位置，
+ * 把停靠车挪过去并给一点被撞飞的惯性。只在警车与无人车重叠时触发，不改变玩家/民用车的物理。
+ */
+function shoveParkedCarsForPolice(car) {
+  if (car.kind !== 'police') return;
+  for (const other of game.cars) {
+    if (other.driver || other.id === game.drivingCarId) continue;
+    if (!obbHitsOBB(car, other, 1)) continue;
+    let dx = other.x - car.x, dy = other.y - car.y;
+    let len = Math.hypot(dx, dy);
+    if (len < 0.01) { dx = car.vx; dy = car.vy; len = Math.hypot(dx, dy) || 1; }
+    dx /= len; dy /= len;
+    const dirs = [[dx, dy], [-dy, dx], [dy, -dx], [-dx, -dy]];
+    let cleared = false;
+    for (const [ux, uy] of dirs) {
+      for (let d = 1.5; d <= 110; d += 1.5) {
+        const nx = other.x + ux * d, ny = other.y + uy * d;
+        if (nx < 0 || ny < 0 || nx > WORLD.w || ny > WORLD.h) continue;
+        if (checkVehiclePlacement(other, nx, ny, other.angle) !== null) continue;
+        const shove = clamp(Math.max(Math.hypot(car.vx, car.vy) * 0.65, 70), 0, 180);
+        other.x = nx; other.y = ny;
+        other.vx = ux * shove; other.vy = uy * shove; other.speed = shove;
+        cleared = true; break;
+      }
+      if (cleared) break;
     }
   }
 }
@@ -3732,6 +3953,7 @@ function stepVehiclePhysics(car, controls, dt) {
   const preVx = car.vx, preVy = car.vy;
   const preImpact = Math.hypot(preVx, preVy);
   moveVehicleSubsteps(car, dt);
+  if (car.kind === 'police') shoveParkedCarsForPolice(car);
   if (car.blocked) {
     car.speed = Math.hypot(car.vx, car.vy);
     car.forwardSpeed = car.vx * Math.cos(car.angle) + car.vy * Math.sin(car.angle);
@@ -4847,20 +5069,21 @@ function updateParticles(dt) {
   if (ps.length > 360) ps.splice(0, ps.length - 360);
 }
 
-/* ---------------- 摄像机 ---------------- */
+/* ---------------- 摄像机 ----------------
+   3.1：镜头允许越出地图边缘（地图外画为夜色海湾）。以前镜头死贴世界边界，玩家走到角落/东岸或南港车场时
+   会被压到屏幕最边上，正好被左上角现金、右下角小地图或底部驾驶 HUD 挡住；现在玩家始终留在屏幕中央附近，
+   四个 HUD 区域永远不会盖住车和人。 */
 function snapCameraToPlayer() {
   const p = game.player;
-  const vw = view.w / cam.zoom, vh = view.h / cam.zoom;
-  cam.x = vw >= WORLD.w ? WORLD.w / 2 : clamp(p.x, vw / 2, WORLD.w - vw / 2);
-  cam.y = vh >= WORLD.h ? WORLD.h / 2 : clamp(p.y, vh / 2, WORLD.h - vh / 2);
+  if (!p) return;
+  cam.x = p.x;
+  cam.y = p.y;
 }
 function updateCamera(dt) {
   const p = game.player;
-  const vw = view.w / cam.zoom, vh = view.h / cam.zoom;
-  const lookX = clamp(p.x + p.vx * 0.13, 0, WORLD.w);
-  const lookY = clamp(p.y + p.vy * 0.13, 0, WORLD.h);
-  const tx = vw >= WORLD.w ? WORLD.w / 2 : clamp(lookX, vw / 2, WORLD.w - vw / 2);
-  const ty = vh >= WORLD.h ? WORLD.h / 2 : clamp(lookY, vh / 2, WORLD.h - vh / 2);
+  // 保留原有的速度前瞻（朝行驶方向多看一点），但不再把镜头夹回世界矩形里
+  const tx = p.x + p.vx * 0.13;
+  const ty = p.y + p.vy * 0.13;
   const k = 1 - Math.exp(-dt * 6.2);
   cam.x += (tx - cam.x) * k;
   cam.y += (ty - cam.y) * k;
@@ -4990,13 +5213,9 @@ function resizeView() {
     ctx = dom.stage.getContext('2d');
   }
   cam.zoom = computeZoom();
+  // 3.1：镜头以玩家为中心并允许越界显示夜色海湾，缩放变化时无需再夹回世界矩形
   if (game.state === 'playing' || game.state === 'over') {
-    // 窗口尺寸变化后，让玩家尽量留在视野里
-    if (game.player) {
-      const vw = view.w / cam.zoom, vh = view.h / cam.zoom;
-      cam.x = vw >= WORLD.w ? WORLD.w / 2 : clamp(cam.x, vw / 2, WORLD.w - vw / 2);
-      cam.y = vh >= WORLD.h ? WORLD.h / 2 : clamp(cam.y, vh / 2, WORLD.h - vh / 2);
-    }
+    if (game.player) snapCameraToPlayer();
   }
 }
 function initMinimap() {
@@ -5896,7 +6115,22 @@ function renderScene() {
   const c = ctx;
   const w = view.w, h = view.h;
   c.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
-  c.fillStyle = '#0b1620'; c.fillRect(0, 0, w, h);
+  // 3.1：地图外是夜色海湾 —— 镜头越出城市边缘时不再是一片死黑，而是带细碎波光的暗蓝水面
+  const seaG = c.createLinearGradient(0, 0, w, h);
+  seaG.addColorStop(0, '#0a1826'); seaG.addColorStop(1, '#0d1424');
+  c.fillStyle = seaG; c.fillRect(0, 0, w, h);
+  if (game.state !== 'menu') {
+    c.save();
+    const step = 34, ox = (step - ((cam.x * cam.zoom) % step)) % step, oy = (step - ((cam.y * cam.zoom) % step)) % step;
+    for (let y = oy, row = 0; y < h + step; y += step, row++) {
+      for (let x = ox + (row % 2 ? step / 2 : 0); x < w + step; x += step) {
+        const tw = 0.5 + 0.5 * Math.sin(game.animTime * 0.9 + x * 0.021 + y * 0.017);
+        c.fillStyle = `rgba(116, 190, 224, ${0.035 + tw * 0.055})`;
+        c.fillRect(x, y, 2.2, 1.4);
+      }
+    }
+    c.restore();
+  }
 
   // 屏幕震动（抢到钱的爽快感 + 被逮捕的重击）
   let shx = 0, shy = 0;
@@ -5984,15 +6218,22 @@ function drawMinimap() {
   m.clearRect(0, 0, 200, 200);
   m.fillStyle = '#0b1222'; m.fillRect(0, 0, 200, 200);
 
-  // 道路
+  // 3.1：道路按各主干道的真实宽度画（y=350 与 x=1610 为 152px 宽路）
   m.fillStyle = '#36425f';
-  for (const rx of ROADS) m.fillRect((rx - ROAD_HALF) * S, 0, ROAD_HALF * 2 * S, 200);
-  for (const ry of ROADS) m.fillRect(0, (ry - ROAD_HALF) * S, 200, ROAD_HALF * 2 * S);
+  for (const rx of ROADS) { const h = roadHalfX(rx); m.fillRect((rx - h) * S, 0, h * 2 * S, 200); }
+  for (const ry of ROADS) { const h = roadHalfY(ry); m.fillRect(0, (ry - h) * S, 200, h * 2 * S); }
 
   // 街区与建筑
   for (const b of blocks) {
     m.fillStyle = isParkBlock(b) ? '#153b34' : '#19263e';
     rrPath(m, b.x0 * S, b.y0 * S, b.w * S, b.h * S, 1.5); m.fill();
+  }
+  // 3.1：两处开放驾驶空间在小地图上画成偏亮的沥青色块（和真实空地/碰撞范围一致）
+  for (const yard of DRIVE_YARDS) {
+    m.fillStyle = '#33465f';
+    rrPath(m, yard.x * S, yard.y * S, yard.w * S, yard.h * S, 1);
+    m.fill();
+    m.strokeStyle = 'rgba(255, 214, 138, 0.30)'; m.lineWidth = 0.7; m.stroke();
   }
   m.fillStyle = '#2d4064';
   for (const b of buildings) m.fillRect(b.x * S, b.y * S, b.w * S, b.h * S);
@@ -6158,10 +6399,59 @@ function validateCity() {
       if (overlap(a, h)) issues.push(`建筑压到藏身处 ${h.name}: 建筑 ${i}`);
     }
   }
+  // 3.1：任何建筑都不能压进道路（不管是老窄路还是新拓宽的 152px 宽路）；障碍集合必须与建筑一一对应
+  const inRoad = (x, y) => ROADS.some(rx => Math.abs(x - rx) <= roadHalfX(rx)) || ROADS.some(ry => Math.abs(y - ry) <= roadHalfY(ry));
+  for (let i = 0; i < buildings.length; i++) {
+    const a = buildings[i];
+    // 建筑是矩形且路是轴对齐带状：四条边/中心任一点进入道路带即判定压路（等价于矩形与路带有正面积交叠）
+    const xs = [a.x + 0.5, a.x + a.w - 0.5], ys = [a.y + 0.5, a.y + a.h - 0.5];
+    let onRoad = false;
+    for (const x of xs) for (const y of ys) if (inRoad(x, y)) onRoad = true;
+    for (const rx of ROADS) { if (a.x < rx + roadHalfX(rx) && a.x + a.w > rx - roadHalfX(rx)) onRoad = true; }
+    for (const ry of ROADS) { if (a.y < ry + roadHalfY(ry) && a.y + a.h > ry - roadHalfY(ry)) onRoad = true; }
+    if (onRoad) issues.push(`建筑压到车道: #${i} ${a.label || a.kind} (${a.x},${a.y},${a.w},${a.h})`);
+  }
+  if (OBSTACLES.length !== buildings.length) issues.push('碰撞障碍集合与建筑数量不一致');
+  // 3.1：开放驾驶空间的自检 —— 在界内、不与建筑/藏身处重叠、至少一边直接贴着宽路（确保真的能开进去）
+  for (const yrd of DRIVE_YARDS) {
+    if (yrd.x < 0 || yrd.y < 0 || yrd.x + yrd.w > WORLD.w || yrd.y + yrd.h > WORLD.h) issues.push(`驾驶空间越界: ${yrd.name}`);
+    if (!(yrd.w >= 250 && yrd.h >= 190)) issues.push(`驾驶空间过小: ${yrd.name} ${yrd.w}x${yrd.h}`);
+    for (let i = 0; i < buildings.length; i++) if (overlap(yrd, buildings[i])) issues.push(`驾驶空间里有建筑: ${yrd.name} 与 #${i} ${buildings[i].label || buildings[i].kind}`);
+    for (const h of HIDEOUTS) if (overlap(yrd, h)) issues.push(`驾驶空间压到藏身处: ${yrd.name} 与 ${h.name}`);
+    const touchesVerticalWide = Math.abs(yrd.x - (1610 + roadHalfX(1610))) < 0.01 || Math.abs(yrd.x + yrd.w - (1610 - roadHalfX(1610))) < 0.01;
+    const touchesHorizontalWide = Math.abs(yrd.y - (350 + roadHalfY(350))) < 0.01 || Math.abs(yrd.y + yrd.h - (350 - roadHalfY(350))) < 0.01;
+    if (!touchesVerticalWide && !touchesHorizontalWide) issues.push(`驾驶空间没有直接连通宽路: ${yrd.name}`);
+  }
+  // 3.1：路网所有节点与路段中线必须容得下一辆警车（极速追捕路线不被新建筑/车道裁切影响）
+  const policeSpec = VEHICLE_TYPES.police;
+  for (let i = 0; i < ROAD_NODES.length; i++) {
+    const n = ROAD_NODES[i];
+    for (let j = 0; j < ROAD_ADJ[i].length; j++) {
+      const m = ROAD_NODES[ROAD_ADJ[i][j]];
+      if (m.id <= n.id) continue;
+      const ang = Math.atan2(m.y - n.y, m.x - n.x);
+      const len = Math.hypot(m.x - n.x, m.y - n.y);
+      const steps = Math.max(2, Math.ceil(len / 16));
+      for (let s = 0; s <= steps; s++) {
+        const x = n.x + (m.x - n.x) * s / steps, y = n.y + (m.y - n.y) * s / steps;
+        if (vehicleHitsStatic({ x, y, angle: ang, spec: policeSpec }, x, y, ang)) { issues.push(`路网边被占用: 节点 ${n.id}-${m.id} 在 (${Math.round(x)},${Math.round(y)})`); break; }
+      }
+    }
+  }
   if (hitsObstacle(PLAYER_START.x, PLAYER_START.y, PLAYER_RADIUS)) issues.push('玩家出生点被挡住');
   for (const r of NPC_ROUTES) {
     for (const p of r.points) {
       if (hitsObstacle(p.x, p.y, 14)) issues.push('行人路线点撞到障碍');
+    }
+    // 沿整条环线采样（3.1 建筑重排后防止“拐角能过、中段却穿楼”）
+    for (let i = 0; i < r.points.length; i++) {
+      const a = r.points[i], b = r.points[(i + 1) % r.points.length];
+      const len = Math.hypot(b.x - a.x, b.y - a.y);
+      const steps = Math.ceil(len / 16);
+      for (let s = 1; s < steps; s++) {
+        const x = a.x + (b.x - a.x) * s / steps, y = a.y + (b.y - a.y) * s / steps;
+        if (hitsObstacle(x, y, 14)) { issues.push('行人路线中段撞到障碍'); break; }
+      }
     }
   }
   for (const r of PATROL_ROUTES) {
@@ -6254,6 +6544,9 @@ window.__NEON_HEIST__ = {
       buildings: buildings.length, roads: ROADS.length, hideouts: HIDEOUTS.map(h => ({ ...h })), obstacles: OBSTACLES.length, blocks: blocks.length,
       vehicles: DRIVABLE_CAR_SPAWNS.length, vehicleTypes: Object.keys(VEHICLE_TYPES),
       roadNodes: ROAD_NODES.length, roadEdges: ROAD_ADJ.reduce((s, a) => s + a.length, 0) / 2,
+      // ---- 3.1 驾驶空间扩展字段 ----
+      roadWidths: { vertical: { ...ROAD_WIDTHS.vertical }, horizontal: { ...ROAD_WIDTHS.horizontal } },
+      driveYards: DRIVE_YARDS.map(y => ({ ...y })),
     };
   },
   get audioState() { return Sound.getState(); },

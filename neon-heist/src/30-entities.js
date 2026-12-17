@@ -80,10 +80,14 @@ function wrapRouteS(s, route) {
 
 /* 行人环走的街区：内圈 3×3 个街区（它们的四周都是主干道） */
 const RING_BLOCKS = [[1, 1], [1, 2], [1, 3], [2, 1], [2, 2], [2, 3], [3, 1], [3, 2], [3, 3]];
+/* 3.1：y=350 与 x=1610 拓宽后，街区块的数学边界缩小了。行人的环线故意冻结在 3.0 的街区外沿，
+   不去跟随新边界 —— 这样 18 个路人的路线与相对街景的位置保持和以前一样（仍然在路缘外 16px）。 */
+const NPC_ROUTE_RANGES = [[0, 298], [402, 718], [822, 1138], [1242, 1558], [1662, 2000]];
 const NPC_ROUTES = RING_BLOCKS.map(([r, c]) => {
-  const b = blockAt(r, c);
+  const x0 = NPC_ROUTE_RANGES[c][0], x1 = NPC_ROUTE_RANGES[c][1];
+  const y0 = NPC_ROUTE_RANGES[r][0], y1 = NPC_ROUTE_RANGES[r][1];
   const off = 16; // 贴着街区外沿、在道路最边上走（像人在路边溜达）
-  return makeRoute([[b.x0 - off, b.y0 - off], [b.x1 + off, b.y0 - off], [b.x1 + off, b.y1 + off], [b.x0 - off, b.y1 + off]], true);
+  return makeRoute([[x0 - off, y0 - off], [x1 + off, y0 - off], [x1 + off, y1 + off], [x0 - off, y1 + off]], true);
 });
 
 /* 0 星时巡逻警的固定大环线（全部位于道路中心线） */

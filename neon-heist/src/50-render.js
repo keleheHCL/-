@@ -52,13 +52,9 @@ function resizeView() {
     ctx = dom.stage.getContext('2d');
   }
   cam.zoom = computeZoom();
+  // 3.1：镜头以玩家为中心并允许越界显示夜色海湾，缩放变化时无需再夹回世界矩形
   if (game.state === 'playing' || game.state === 'over') {
-    // 窗口尺寸变化后，让玩家尽量留在视野里
-    if (game.player) {
-      const vw = view.w / cam.zoom, vh = view.h / cam.zoom;
-      cam.x = vw >= WORLD.w ? WORLD.w / 2 : clamp(cam.x, vw / 2, WORLD.w - vw / 2);
-      cam.y = vh >= WORLD.h ? WORLD.h / 2 : clamp(cam.y, vh / 2, WORLD.h - vh / 2);
-    }
+    if (game.player) snapCameraToPlayer();
   }
 }
 function initMinimap() {
@@ -958,7 +954,22 @@ function renderScene() {
   const c = ctx;
   const w = view.w, h = view.h;
   c.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
-  c.fillStyle = '#0b1620'; c.fillRect(0, 0, w, h);
+  // 3.1：地图外是夜色海湾 —— 镜头越出城市边缘时不再是一片死黑，而是带细碎波光的暗蓝水面
+  const seaG = c.createLinearGradient(0, 0, w, h);
+  seaG.addColorStop(0, '#0a1826'); seaG.addColorStop(1, '#0d1424');
+  c.fillStyle = seaG; c.fillRect(0, 0, w, h);
+  if (game.state !== 'menu') {
+    c.save();
+    const step = 34, ox = (step - ((cam.x * cam.zoom) % step)) % step, oy = (step - ((cam.y * cam.zoom) % step)) % step;
+    for (let y = oy, row = 0; y < h + step; y += step, row++) {
+      for (let x = ox + (row % 2 ? step / 2 : 0); x < w + step; x += step) {
+        const tw = 0.5 + 0.5 * Math.sin(game.animTime * 0.9 + x * 0.021 + y * 0.017);
+        c.fillStyle = `rgba(116, 190, 224, ${0.035 + tw * 0.055})`;
+        c.fillRect(x, y, 2.2, 1.4);
+      }
+    }
+    c.restore();
+  }
 
   // 屏幕震动（抢到钱的爽快感 + 被逮捕的重击）
   let shx = 0, shy = 0;
@@ -1046,15 +1057,22 @@ function drawMinimap() {
   m.clearRect(0, 0, 200, 200);
   m.fillStyle = '#0b1222'; m.fillRect(0, 0, 200, 200);
 
-  // 道路
+  // 3.1：道路按各主干道的真实宽度画（y=350 与 x=1610 为 152px 宽路）
   m.fillStyle = '#36425f';
-  for (const rx of ROADS) m.fillRect((rx - ROAD_HALF) * S, 0, ROAD_HALF * 2 * S, 200);
-  for (const ry of ROADS) m.fillRect(0, (ry - ROAD_HALF) * S, 200, ROAD_HALF * 2 * S);
+  for (const rx of ROADS) { const h = roadHalfX(rx); m.fillRect((rx - h) * S, 0, h * 2 * S, 200); }
+  for (const ry of ROADS) { const h = roadHalfY(ry); m.fillRect(0, (ry - h) * S, 200, h * 2 * S); }
 
   // 街区与建筑
   for (const b of blocks) {
     m.fillStyle = isParkBlock(b) ? '#153b34' : '#19263e';
     rrPath(m, b.x0 * S, b.y0 * S, b.w * S, b.h * S, 1.5); m.fill();
+  }
+  // 3.1：两处开放驾驶空间在小地图上画成偏亮的沥青色块（和真实空地/碰撞范围一致）
+  for (const yard of DRIVE_YARDS) {
+    m.fillStyle = '#33465f';
+    rrPath(m, yard.x * S, yard.y * S, yard.w * S, yard.h * S, 1);
+    m.fill();
+    m.strokeStyle = 'rgba(255, 214, 138, 0.30)'; m.lineWidth = 0.7; m.stroke();
   }
   m.fillStyle = '#2d4064';
   for (const b of buildings) m.fillRect(b.x * S, b.y * S, b.w * S, b.h * S);

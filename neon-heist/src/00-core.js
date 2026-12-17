@@ -74,8 +74,16 @@ function formatTime(sec) {
 /* ---------------- 核心数值（调整手感看这里） ---------------- */
 const WORLD = { w: 2000, h: 2000 };
 const WORLD_PAD = 12;                  // 地图边缘留白（撞墙后的落点）
-const ROAD_HALF = 52;                  // 半条路宽（道路总宽 104）
+const ROAD_HALF = 52;                  // 标准街道半宽（道路总宽 104）；宽路按下面的 ROAD_WIDTHS 单独配置
 const ROADS = [350, 770, 1190, 1610];  // 四条纵向、四条横向主干道的中心线
+/* 3.1 驾驶空间：道路中心线不变，只把北环（y=350）与东岸大道（x=1610）各拓宽到 152px。
+   vertical 按 x 中心线（南北走向）索引；horizontal 按 y 中心线（东西走向）索引。 */
+const ROAD_WIDTHS = {
+  vertical:   { 350: 104, 770: 104, 1190: 104, 1610: 152 },
+  horizontal: { 350: 152, 770: 104, 1190: 104, 1610: 104 },
+};
+const roadHalfX = x => (ROAD_WIDTHS.vertical[x] || ROAD_HALF * 2) / 2;   // x 处南北向道路的半宽
+const roadHalfY = y => (ROAD_WIDTHS.horizontal[y] || ROAD_HALF * 2) / 2; // y 处东西向道路的半宽
 const PLAYER_START = { x: 560, y: 770 };
 
 const PLAYER_RADIUS = 14;

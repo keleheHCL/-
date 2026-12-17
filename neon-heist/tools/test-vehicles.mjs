@@ -23,7 +23,8 @@ try {
   const info = await s.eval(`({ validate: __NEON_HEIST__.validateCity(), city: __NEON_HEIST__.city, scripts: document.scripts.length, links: document.querySelectorAll('link').length, ext: performance.getEntriesByType('resource').length })`);
   assert(info.validate.length === 0, '静态城市 + 六个车辆出生点自检通过（validateCity 为空）', JSON.stringify(info.validate));
   assert(info.city.vehicles >= 4 && info.city.vehicleTypes.includes('sedan') && info.city.vehicleTypes.includes('sports') && info.city.vehicleTypes.includes('van'), '至少 4 辆可驾驶车，包含轿车/跑车/厢式车三种车型', JSON.stringify({ vehicles: info.city.vehicles, types: info.city.vehicleTypes }));
-  assert(info.city.blocks === 25 && info.city.buildings === 94 && info.city.roads === 4 && info.city.hideouts.length === 4, '保留 v1 的 25 街区 / 94 建筑 / 4 纵 4 横道路 / 4 藏身处', JSON.stringify({ blocks: info.city.blocks, buildings: info.city.buildings, hideouts: info.city.hideouts.length }));
+  // 3.1 Milestone C：保留 25 街区 / 4 纵 4 横道路 / 4 藏身处；为腾出北仓货运广场与南港货车场，拆掉夜猫物流与两栋无名仓库（共 94→91 栋），其余地标保留
+  assert(info.city.blocks === 25 && info.city.buildings === 91 && info.city.roads === 4 && info.city.hideouts.length === 4, '保留 25 街区 / 4 纵 4 横道路 / 4 藏身处；3.1 车场让位后建筑 94→91 栋', JSON.stringify({ blocks: info.city.blocks, buildings: info.city.buildings, hideouts: info.city.hideouts.length }));
   assert(info.city.roadNodes === 16 && info.city.roadEdges === 24, '警车路网：16 个主干道路口节点、24 条路段', JSON.stringify({ nodes: info.city.roadNodes, edges: info.city.roadEdges }));
   assert(info.scripts === 1 && info.links === 0 && info.ext === 0, '仍是单文件零外部资源/请求', JSON.stringify(info));
   const labels = await s.eval(`({ guide: document.querySelector('.guide').textContent.replace(/\\s+/g,' '), title: document.title, ver: document.querySelector('.chips').textContent.replace(/\\s+/g,' ') })`);
@@ -350,14 +351,20 @@ try {
   })()`);
   assert(carHide.driving && carHide.inH === false && carHide.hideout === null && carHide.stars === 1 && carHide.timer === 0, '即使调试把车放进藏身处矩形，驾驶中也不计藏身进度、通缉不降（车内没有无敌保护）', JSON.stringify(carHide));
 
-  // 3.0：车头正前方的 NPC 不在侧窗互动区（低速+侧面的车窗抢劫见 test-vehicle-crime.mjs）；按空格仍不能隔空抢钱
+  // 3.0/3.1：正前方或正后方、贴着保险杠的目标 NPC 都不属于侧窗互动区（低速+侧面的车窗抢劫见 test-vehicle-crime.mjs / test-vehicle-feel.mjs）。
+  // 3.1 起行驶中靠到侧面的路人可以合法被抢；这里把其它路人临时固定到远处，避免恰好有人路过车身侧边干扰“非侧面不能抢”的断言。
   const spaceDrive = await s.eval(`(() => {
     const H=__NEON_HEIST__; H.restart();
-    const npc=H.snapshot.npcs.find(v=>v.id===1); H.teleportCar(2, npc.x+60, npc.y, 0); H.placeNearCar(2); const ent=H.enterCar(2);
-    H.teleportCar(2, npc.x+35, npc.y, 0);
-    const before=H.snapshot; const atk=H.attack(); const after=H.snapshot; return {ent, atk, cashBefore:before.cash, cashAfter:after.cash, starsAfter:after.stars};
+    for (const n of H.snapshot.npcs) if (n.id !== 1) H.placeNpcAt(n.id, 60 + n.id * 4, 60, 0);
+    H.placeNpcAt(1, 1610, 900, 0); // 东岸大道中段，开阔无遮挡
+    H.teleportCar(2, 1575, 900, 0); H.placeNearCar(2); const ent=H.enterCar(2);
+    H.teleportCar(2, 1575, 900, 0); // 目标在车头正前方 5px
+    const before=H.snapshot; const front=H.attack(); const mid=H.snapshot;
+    H.teleportCar(2, 1645, 900, 0); // 目标在车尾正后方 5px
+    const rear=H.attack(); const after=H.snapshot;
+    return {ent, atk:front||rear, front, rear, frontEval:H.vehicleCrime ? {code:H.vehicleCrime.code, targetId:H.vehicleCrime.targetId} : null, cashBefore:before.cash, cashAfter:after.cash, starsAfter:after.stars, npc1Money:after.npcs.find(n=>n.id===1).money};
   })()`);
-  assert(spaceDrive.ent && spaceDrive.atk === false && spaceDrive.cashAfter === spaceDrive.cashBefore && spaceDrive.starsAfter === 0, '车头正前方的 NPC 不属于车窗互动区：低速按空格也不能隔空抢钱（3.0 侧面车窗规则）', JSON.stringify(spaceDrive));
+  assert(spaceDrive.ent && spaceDrive.atk === false && spaceDrive.cashAfter === spaceDrive.cashBefore && spaceDrive.starsAfter === 0 && spaceDrive.npc1Money > 0, '正前方/正后方的 NPC 不属于侧窗互动区：低速按空格也不能从车头车尾抢钱', JSON.stringify(spaceDrive));
 
   // ===================== 5. 稳健性 =====================
   // 5.1 高速退出被拒 + 低速下车保留惯性

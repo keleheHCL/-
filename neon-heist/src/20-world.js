@@ -17,8 +17,9 @@ function isParkBlock(b) {
   return b.kind === 'park' || b.kind === 'safeB';
 }
 function isOnRoad(x, y) {
+  // 3.1：每条主干道有自己的宽度（x=1610 与 y=350 是 152px 宽路，其余 104px）
   for (let i = 0; i < ROADS.length; i++) {
-    if (Math.abs(x - ROADS[i]) <= ROAD_HALF || Math.abs(y - ROADS[i]) <= ROAD_HALF) return true;
+    if (Math.abs(x - ROADS[i]) <= roadHalfX(ROADS[i]) || Math.abs(y - ROADS[i]) <= roadHalfY(ROADS[i])) return true;
   }
   return false;
 }
@@ -36,10 +37,10 @@ function drawGrassBase(c) {
 }
 
 function drawRoads(c) {
-  // 沥青主路
+  // 沥青主路（按各路段实际宽度绘制：y=350 与 x=1610 为 152px 宽路）
   c.fillStyle = '#23263a';
-  for (const rx of ROADS) c.fillRect(rx - ROAD_HALF, 0, ROAD_HALF * 2, WORLD.h);
-  for (const ry of ROADS) c.fillRect(0, ry - ROAD_HALF, WORLD.w, ROAD_HALF * 2);
+  for (const rx of ROADS) { const h = roadHalfX(rx); c.fillRect(rx - h, 0, h * 2, WORLD.h); }
+  for (const ry of ROADS) { const h = roadHalfY(ry); c.fillRect(0, ry - h, WORLD.w, h * 2); }
 
   // 路面颗粒与修补痕
   const rng = mulberry32(0xA5FA17);
@@ -63,65 +64,101 @@ function drawRoads(c) {
   }
 }
 
-/** 一段道路在路口之间被截开的区间（斑马线附近不画车道线） */
-function roadIntervals() {
-  const cuts = [-84];
-  for (const v of ROADS) { cuts.push(v - 84, v + 84); }
-  cuts.push(WORLD.w + 84);
+/** 3.1：道路标线在路口处截断的区间（axis='y' 沿南北向道路纵向；axis='x' 沿东西向道路横向）。
+    路口净空跟随各条横向/纵向道路的真实半宽，宽路路口自然留出更大的空白。 */
+function roadLaneIntervals(axis) {
+  const length = axis === 'y' ? WORLD.h : WORLD.w;
+  const margin = 32, inset = 6;
+  let cursor = inset;
   const out = [];
-  for (let i = 0; i < cuts.length; i += 2) out.push([Math.max(0, cuts[i] + 6), Math.min(WORLD.w, cuts[i + 1] - 6)]);
+  for (const center of ROADS) {
+    const half = axis === 'y' ? roadHalfY(center) : roadHalfX(center);
+    const a = center - half - margin, b = center + half + margin;
+    if (a - inset > cursor) out.push([cursor, a - inset]);
+    cursor = Math.max(cursor, b + inset);
+  }
+  if (length - inset > cursor) out.push([cursor, length - inset]);
   return out.filter(([a, b]) => b - a > 20);
 }
 
-function drawRoadMarkings(c) {
-  const intervals = roadIntervals();
+/** 相邻路口之间可画车道箭头的路段中心（避开宽路路口） */
+function laneArrowCenters(axis) {
+  const centers = [];
+  for (let i = 0; i < ROADS.length - 1; i++) {
+    const a = ROADS[i] + (axis === 'y' ? roadHalfY(ROADS[i]) : roadHalfX(ROADS[i]));
+    const b = ROADS[i + 1] - (axis === 'y' ? roadHalfY(ROADS[i + 1]) : roadHalfX(ROADS[i + 1]));
+    centers.push((a + b) / 2);
+  }
+  return centers;
+}
 
-  // 双黄/单黄中心虚线 + 路缘白线
+function drawRoadMarkings(c) {
+  const yIntervals = roadLaneIntervals('y'); // 南北向道路（沿 y 轴分段）
+  const xIntervals = roadLaneIntervals('x'); // 东西向道路（沿 x 轴分段）
+
+  // 路缘白线 + 中心黄虚线 + 宽路额外车道分隔线
   c.save();
   c.lineCap = 'butt';
-  for (const rx of ROADS) {
+  const drawLaneLines = (center, half, intervals, vertical) => {
+    const edge = half - 8;
+    const wide = half > ROAD_HALF + 1;
     for (const [a, b] of intervals) {
-      c.strokeStyle = 'rgba(232, 230, 238, 0.20)'; c.lineWidth = 1.6;
-      c.beginPath(); c.moveTo(rx - 44, a); c.lineTo(rx - 44, b); c.stroke();
-      c.beginPath(); c.moveTo(rx + 44, a); c.lineTo(rx + 44, b); c.stroke();
-      c.strokeStyle = '#e5b64b'; c.lineWidth = 3; c.setLineDash([22, 20]);
-      c.beginPath(); c.moveTo(rx, a + 6); c.lineTo(rx, b - 6); c.stroke();
-      c.setLineDash([]);
+      const line = (off, color, width, dash) => {
+        c.strokeStyle = color; c.lineWidth = width; c.setLineDash(dash || []);
+        c.beginPath();
+        if (vertical) { c.moveTo(center + off, a); c.lineTo(center + off, b); }
+        else { c.moveTo(a, center + off); c.lineTo(b, center + off); }
+        c.stroke(); c.setLineDash([]);
+      };
+      // 靠路缘的白色边线
+      line(-edge, 'rgba(232, 230, 238, 0.20)', 1.6);
+      line(edge, 'rgba(232, 230, 238, 0.20)', 1.6);
+      // 中心黄色虚线
+      if (vertical) { line(0, '#e5b64b', 3, [22, 20]); }
+      else { line(0, '#e5b64b', 3, [22, 20]); }
+      // 152px 宽路：两侧各加一条白色虚线分出两条车道
+      if (wide) {
+        line(-36, 'rgba(232, 230, 238, 0.17)', 2, [12, 14]);
+        line(36, 'rgba(232, 230, 238, 0.17)', 2, [12, 14]);
+      }
     }
-  }
-  for (const ry of ROADS) {
-    for (const [a, b] of intervals) {
-      c.strokeStyle = 'rgba(232, 230, 238, 0.20)'; c.lineWidth = 1.6;
-      c.beginPath(); c.moveTo(a, ry - 44); c.lineTo(b, ry - 44); c.stroke();
-      c.beginPath(); c.moveTo(a, ry + 44); c.lineTo(b, ry + 44); c.stroke();
-      c.strokeStyle = '#e5b64b'; c.lineWidth = 3; c.setLineDash([22, 20]);
-      c.beginPath(); c.moveTo(a + 6, ry); c.lineTo(b - 6, ry); c.stroke();
-      c.setLineDash([]);
-    }
-  }
+  };
+  for (const rx of ROADS) drawLaneLines(rx, roadHalfX(rx), yIntervals, true);
+  for (const ry of ROADS) drawLaneLines(ry, roadHalfY(ry), xIntervals, false);
   c.restore();
 
-  // 每个路口的四条斑马线
+  // 每个路口的四条斑马线 + 停止线：宽度随所在道路的半宽自适应
   for (const rx of ROADS) {
+    const hx = roadHalfX(rx);
     for (const ry of ROADS) {
+      const hy = roadHalfY(ry);
+      const barsX = hx > ROAD_HALF + 1 ? 12 : 8; // 横跨南北向道路的条纹数（竖向长条）
+      const barsY = hy > ROAD_HALF + 1 ? 12 : 8; // 横跨东西向道路的条纹数（横向长条）
+      const startX = rx - ((barsX - 1) * 12 + 6) / 2;
+      const startY = ry - ((barsY - 1) * 12 + 6) / 2;
       c.fillStyle = 'rgba(233, 231, 222, 0.50)';
-      for (let i = 0; i < 8; i++) {
-        const off = -48 + i * 12;
-        c.fillRect(rx + off, ry - 80, 6, 22);
-        c.fillRect(rx + off, ry + 58, 6, 22);
-        c.fillRect(rx - 80, ry + off, 22, 6);
-        c.fillRect(rx + 58, ry + off, 22, 6);
+      // 路口北侧/南侧：跨过南北向道路的斑马线（y 方向避开横向道路半宽）
+      for (let i = 0; i < barsX; i++) {
+        const sx = startX + i * 12;
+        c.fillRect(sx, ry - hy - 28, 6, 22);
+        c.fillRect(sx, ry + hy + 6, 6, 22);
       }
-      // 停止线
+      // 路口西侧/东侧：跨过东西向道路的斑马线（x 方向避开纵向道路半宽）
+      for (let i = 0; i < barsY; i++) {
+        const sy = startY + i * 12;
+        c.fillRect(rx - hx - 28, sy, 22, 6);
+        c.fillRect(rx + hx + 6, sy, 22, 6);
+      }
+      // 停止线（在斑马线外侧再退 14px）
       c.fillStyle = 'rgba(233, 231, 222, 0.32)';
-      c.fillRect(rx + 2, ry - 94, 26, 4);
-      c.fillRect(rx - 28, ry + 90, 26, 4);
-      c.fillRect(rx - 94, ry + 2, 4, 26);
-      c.fillRect(rx + 90, ry - 28, 4, 26);
+      c.fillRect(rx + 2, ry - hy - 42, Math.min(26, hx - 8), 4);
+      c.fillRect(rx - Math.min(26, hx - 8) - 2, ry + hy + 38, Math.min(26, hx - 8), 4);
+      c.fillRect(rx - hx - 42, ry + 2, 4, Math.min(26, hy - 8));
+      c.fillRect(rx + hx + 38, ry - Math.min(26, hy - 8) - 2, 4, Math.min(26, hy - 8));
     }
   }
 
-  // 车道箭头（增加道路的方向感）
+  // 车道箭头（宽路每条方向两条车道各一个箭头，窄路保持一进一出）
   const arrow = (x, y, ang) => {
     c.save(); c.translate(x, y); c.rotate(ang);
     c.fillStyle = 'rgba(232, 230, 238, 0.24)';
@@ -129,25 +166,31 @@ function drawRoadMarkings(c) {
     c.beginPath(); c.moveTo(8, -6.5); c.lineTo(18, 0); c.lineTo(8, 6.5); c.closePath(); c.fill();
     c.restore();
   };
+  const vCenters = laneArrowCenters('y'); // 竖向道路上的 y 位置
   for (const rx of ROADS) {
-    const mids = [560, 980, 1400];
-    mids.forEach((my, i) => {
-      arrow(rx + 22, my + ((rx + my) % 50) - 20, i % 2 ? Math.PI / 2 : -Math.PI / 2);
-      arrow(rx - 22, my + 140, i % 2 ? -Math.PI / 2 : Math.PI / 2);
+    const offs = roadHalfX(rx) > ROAD_HALF + 1 ? [18, 52] : [22];
+    vCenters.forEach((cy, i) => {
+      for (const off of offs) {
+        arrow(rx + off, cy, i % 2 ? Math.PI / 2 : -Math.PI / 2); // 东侧车道
+        arrow(rx - off, cy, i % 2 ? -Math.PI / 2 : Math.PI / 2); // 西侧车道（反向）
+      }
     });
   }
+  const hCenters = laneArrowCenters('x'); // 横向道路上的 x 位置
   for (const ry of ROADS) {
-    const mids = [560, 980, 1400];
-    mids.forEach((mx, i) => {
-      arrow(mx + 20, ry - 22, i % 2 ? Math.PI : 0);
-      arrow(mx + 150, ry + 22, i % 2 ? 0 : Math.PI);
+    const offs = roadHalfY(ry) > ROAD_HALF + 1 ? [18, 52] : [22];
+    hCenters.forEach((cx, i) => {
+      for (const off of offs) {
+        arrow(cx, ry - off, i % 2 ? Math.PI : 0);       // 北侧车道
+        arrow(cx, ry + off, i % 2 ? 0 : Math.PI);       // 南侧车道（反向）
+      }
     });
   }
 
   // 井盖
   const rng = mulberry32(0x3A4C);
   const manholes = [[322, 560], [388, 980], [322, 1400], [1750, 190], [1838, 960], [1712, 1400],
-    [560, 378], [980, 322], [1400, 388], [560, 1190 + 190], [980, 1838], [1380, 1712], [1900, 790], [106, 1740]];
+    [560, 378], [980, 322], [1400, 388], [560, 1380], [980, 1838], [1380, 1712], [1900, 790], [106, 1740]];
   for (const [mx, my] of manholes) {
     c.fillStyle = 'rgba(3,6,14,0.32)'; fillCircle(c, mx + 2, my + 3, 9, c.fillStyle);
     c.fillStyle = '#171a2c'; fillCircle(c, mx, my, 8, c.fillStyle);
@@ -156,6 +199,125 @@ function drawRoadMarkings(c) {
     c.beginPath(); c.moveTo(mx - 5, my - 1); c.lineTo(mx + 5, my - 1); c.moveTo(mx - 5, my + 2.5); c.lineTo(mx + 5, my + 2.5); c.stroke();
     c.beginPath(); c.arc(mx, my, 3.2, 0, TAU); c.stroke();
   }
+}
+
+/* ---------------- 3.1 开放驾驶空间：两处沥青货场的地面与平面标线 ----------------
+   注意：这里画的都是平面铺装/地面涂装，没有实心障碍物；车场里的每一寸都是可驾驶空地。 */
+function drawArcArrowHead(c, x, y, dx, dy, size) {
+  const l = Math.hypot(dx, dy) || 1;
+  dx /= l; dy /= l;
+  const bx = x - dx * size, by = y - dy * size;
+  c.beginPath();
+  c.moveTo(x, y);
+  c.lineTo(bx - dy * size * 0.55, by + dx * size * 0.55);
+  c.lineTo(bx + dy * size * 0.55, by - dx * size * 0.55);
+  c.closePath(); c.fill();
+}
+
+/** 地面上的回旋调头虚线环 + 两个箭头（用来标记可以练习掉头/漂移的空地中心） */
+function drawYardTurnLoop(c, cx, cy, rx, ry, color, alpha) {
+  c.save();
+  c.strokeStyle = color; c.fillStyle = color; c.globalAlpha = alpha; c.lineWidth = 2.4;
+  c.setLineDash([13, 9]);
+  c.beginPath(); c.ellipse(cx, cy, rx, ry, 0, 0, TAU); c.stroke();
+  c.setLineDash([]);
+  drawArcArrowHead(c, cx + rx, cy + 1.5, 0, 1, 8);
+  drawArcArrowHead(c, cx - rx, cy - 1.5, 0, -1, 8);
+  c.restore();
+}
+
+function drawYardSurface(c, yard, seed) {
+  c.save();
+  // 沥青底面（略带蓝紫的夜色，和道路同一色系但边界清楚）
+  rrPath(c, yard.x, yard.y, yard.w, yard.h, 10);
+  c.fillStyle = '#242940'; c.fill();
+  const g = c.createLinearGradient(yard.x, yard.y, yard.x + yard.w, yard.y + yard.h);
+  g.addColorStop(0, 'rgba(255, 231, 186, 0.055)'); g.addColorStop(0.55, 'rgba(255,255,255,0)'); g.addColorStop(1, 'rgba(0, 0, 0, 0.16)');
+  c.fillStyle = g; c.fill();
+  c.save(); rrPath(c, yard.x, yard.y, yard.w, yard.h, 10); c.clip();
+  // 沥青颗粒
+  const rng = mulberry32(seed);
+  for (let i = 0; i < 520; i++) {
+    const x = yard.x + rng() * yard.w, y = yard.y + rng() * yard.h;
+    const a = 0.035 + rng() * 0.06;
+    c.fillStyle = rng() < 0.5 ? `rgba(255,255,255,${a})` : `rgba(0,0,0,${a + 0.03})`;
+    const s = 0.8 + rng() * 1.7; c.fillRect(x, y, s, s);
+  }
+  // 淡淡的修补块和旧轮胎痕（纯平面，不影响通行）
+  c.fillStyle = 'rgba(7, 10, 24, 0.18)';
+  rrPath(c, yard.x + 26, yard.y + yard.h - 56, 78, 34, 8); c.fill();
+  c.strokeStyle = 'rgba(4, 7, 16, 0.30)'; c.lineWidth = 3.2;
+  for (const [ox, oy, r, a0, a1] of [[-14, 30, 78, 0.25, 1.2], [18, 22, 70, 0.4, 1.45]]) {
+    c.beginPath(); c.ellipse(yard.x + yard.w / 2 + ox, yard.y + yard.h * 0.60 + oy, r, r * 0.62, 0, a0, a1); c.stroke();
+  }
+  c.restore();
+
+  const accent = yard.id === 'north' ? '#ffd68a' : '#8fe6ff';
+  const accentSoft = yard.id === 'north' ? 'rgba(255, 214, 138,' : 'rgba(143, 230, 255,';
+  // 朝空旷一侧的路缘保持开放，只在三面画边界提示线
+  c.strokeStyle = 'rgba(255, 240, 214, 0.13)'; c.lineWidth = 2;
+  c.beginPath();
+  if (yard.entry === 'south') {
+    c.moveTo(yard.x + 3, yard.y + yard.h - 6); c.lineTo(yard.x + 3, yard.y + 5);
+    c.lineTo(yard.x + yard.w - 3, yard.y + 5); c.lineTo(yard.x + yard.w - 3, yard.y + yard.h - 6);
+  } else {
+    c.moveTo(yard.x + 6, yard.y + 3); c.lineTo(yard.x + yard.w - 5, yard.y + 3);
+    c.lineTo(yard.x + yard.w - 5, yard.y + yard.h - 5); c.lineTo(yard.x + 6, yard.y + yard.h - 5);
+  }
+  c.stroke();
+
+  // 上方沿仓库的一排装卸车位（地面白线）
+  const bayTop = yard.y + 8, bayBottom = bayTop + 42;
+  const slotCount = 4, slotW = 70, slotsLeft = yard.x + (yard.w - slotCount * slotW) / 2;
+  c.strokeStyle = 'rgba(236, 240, 255, 0.20)'; c.lineWidth = 2;
+  c.beginPath();
+  for (let i = 0; i <= slotCount; i++) {
+    const sx = slotsLeft + i * slotW;
+    c.moveTo(sx, bayTop); c.lineTo(sx, bayBottom);
+  }
+  c.moveTo(slotsLeft + 6, bayBottom); c.lineTo(slotsLeft + slotCount * slotW - 6, bayBottom);
+  c.stroke();
+  c.font = '700 8px Consolas, monospace'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillStyle = 'rgba(230, 236, 255, 0.28)';
+  for (let i = 0; i < slotCount; i++) c.fillText('LOADING ' + String(i + 1).padStart(2, '0'), slotsLeft + slotW * (i + 0.5), bayTop + 24);
+
+  // 中心回旋环 + 地面名称
+  const cx = yard.x + yard.w / 2;
+  const cy = yard.y + yard.h - 82;
+  drawYardTurnLoop(c, cx, cy, 88, yard.id === 'north' ? 60 : 62, accent, 0.30);
+  c.save();
+  c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillStyle = accent; c.globalAlpha = 0.58;
+  c.font = `800 22px ${FONT_SIGN}`;
+  c.fillText(yard.name, cx, cy - 5);
+  c.fillStyle = accentSoft + '0.40)';
+  c.font = '700 8px Consolas, monospace';
+  c.fillText(yard.id === 'north' ? 'NORTH FREIGHT YARD  ·  TURNAROUND' : 'SOUTH DOCKS  ·  TRUCK TURNAROUND', cx, cy + 15);
+  c.restore();
+  // 入口地面小箭头（朝场内）
+  c.save();
+  c.fillStyle = accentSoft + '0.34)';
+  if (yard.entry === 'south') {
+    for (const ax of [cx - 128, cx + 128]) {
+      c.save(); c.translate(ax, yard.y + yard.h - 26); c.rotate(-Math.PI / 2);
+      c.fillRect(-14, -2, 20, 4); c.beginPath(); c.moveTo(6, -6.5); c.lineTo(16, 0); c.lineTo(6, 6.5); c.closePath(); c.fill();
+      c.restore();
+    }
+  } else {
+    const ay = cy;
+    c.save(); c.translate(yard.x + 26, ay);
+    c.fillRect(-14, -2, 20, 4); c.beginPath(); c.moveTo(6, -6.5); c.lineTo(16, 0); c.lineTo(6, 6.5); c.closePath(); c.fill();
+    c.restore();
+  }
+  c.restore();
+  // 外圈描边（增强“这是一块可开的广场”的识别度）
+  rrPath(c, yard.x + 1, yard.y + 1, yard.w - 2, yard.h - 2, 10);
+  c.strokeStyle = accentSoft + '0.22)'; c.lineWidth = 1.6; c.stroke();
+  c.restore();
+}
+
+function drawDriveYards(c) {
+  for (const yard of DRIVE_YARDS) drawYardSurface(c, yard, yard.id === 'north' ? 0x0F7E17 : 0x50A7A7);
 }
 
 /* ---------------- 街区块底座（人行道 / 草坪） ---------------- */
@@ -775,12 +937,16 @@ function drawParkGreenery(c) {
 
 /* ---------------- 路口暖光路灯 ---------------- */
 function drawStreetLamps(c) {
-  const lampOff = ROAD_HALF + 10.5;
+  // 3.1：灯只立在路口四个街角的人行道上 —— 偏移量按该路口横/纵向道路的真实半宽；落在新建车场或贴进建筑角里的灯自动省去
   for (const rx of ROADS) {
+    const hx = roadHalfX(rx);
     for (const ry of ROADS) {
+      const hy = roadHalfY(ry);
       for (const sx of [-1, 1]) {
         for (const sy of [-1, 1]) {
-          const lx = rx + sx * lampOff, ly = ry + sy * lampOff;
+          const lx = rx + sx * (hx + 10.5), ly = ry + sy * (hy + 10.5);
+          if (DRIVE_YARDS.some(y => lx > y.x - 8 && lx < y.x + y.w + 8 && ly > y.y - 8 && ly < y.y + y.h + 8)) continue;
+          if (buildings.some(b => lx > b.x - 6 && lx < b.x + b.w + 6 && ly > b.y - 6 && ly < b.y + b.h + 6)) continue;
           // 光晕
           c.save();
           c.globalCompositeOperation = 'lighter';
@@ -833,6 +999,7 @@ function buildWorld() {
   drawBlockBases(worldCtx);
   drawParkGrounds(worldCtx);
   drawCourtyardDecals(worldCtx);
+  drawDriveYards(worldCtx); // 3.1 两处开放驾驶空间的地面铺装与平面标线（没有碰撞物）
   drawHideoutGrounds(worldCtx);
   drawBuildings(worldCtx);
   drawParkGreenery(worldCtx);

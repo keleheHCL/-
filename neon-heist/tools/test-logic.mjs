@@ -104,10 +104,11 @@ try {
 
   // ---------- 7. 建筑碰撞：撞墙停下、可沿墙滑动 ----------
   await fresh();
-  await s.eval('__NEON_HEIST__.teleport(490, 398)');
+  // 3.1：北侧 y=350 道路拓宽为 152px，白鹭公寓整体内收 14px（新上沿 y=430，原 y=416）；碰撞断言按新墙位同步，要求不变：贴墙停下、可沿墙滑
+  await s.eval('__NEON_HEIST__.teleport(490, 412)');
   await s.keyDown('ArrowDown', 'ArrowDown', 40); await sleep(520); await s.keyUp('ArrowDown', 'ArrowDown', 40); await sleep(80);
   const wall = await s.eval('__NEON_HEIST__.snapshot.player');
-  assert(wall.y <= 402.05 && wall.y >= 400.5 && Math.abs(wall.x - 490) < 1, '向下撞白鹭公寓（上沿 y=416）：停在 y≈402 不穿墙', JSON.stringify(wall));
+  assert(wall.y <= 416.05 && wall.y >= 414.5 && Math.abs(wall.x - 490) < 1, '向下撞白鹭公寓（上沿 y=430）：停在 y≈416 不穿墙', JSON.stringify(wall));
   await s.keyDown('ArrowRight', 'ArrowRight', 39); await sleep(380); await s.keyUp('ArrowRight', 'ArrowRight', 39); await sleep(80);
   const slide = await s.eval('__NEON_HEIST__.snapshot.player');
   assert(slide.x > 515 && Math.abs(slide.y - wall.y) < 2.5, '贴墙时按 → 能沿墙面滑动', JSON.stringify({ from: { x: +wall.x.toFixed(1), y: +wall.y.toFixed(1) }, to: slide }));

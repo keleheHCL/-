@@ -84,10 +84,59 @@ function validateCity() {
       if (overlap(a, h)) issues.push(`建筑压到藏身处 ${h.name}: 建筑 ${i}`);
     }
   }
+  // 3.1：任何建筑都不能压进道路（不管是老窄路还是新拓宽的 152px 宽路）；障碍集合必须与建筑一一对应
+  const inRoad = (x, y) => ROADS.some(rx => Math.abs(x - rx) <= roadHalfX(rx)) || ROADS.some(ry => Math.abs(y - ry) <= roadHalfY(ry));
+  for (let i = 0; i < buildings.length; i++) {
+    const a = buildings[i];
+    // 建筑是矩形且路是轴对齐带状：四条边/中心任一点进入道路带即判定压路（等价于矩形与路带有正面积交叠）
+    const xs = [a.x + 0.5, a.x + a.w - 0.5], ys = [a.y + 0.5, a.y + a.h - 0.5];
+    let onRoad = false;
+    for (const x of xs) for (const y of ys) if (inRoad(x, y)) onRoad = true;
+    for (const rx of ROADS) { if (a.x < rx + roadHalfX(rx) && a.x + a.w > rx - roadHalfX(rx)) onRoad = true; }
+    for (const ry of ROADS) { if (a.y < ry + roadHalfY(ry) && a.y + a.h > ry - roadHalfY(ry)) onRoad = true; }
+    if (onRoad) issues.push(`建筑压到车道: #${i} ${a.label || a.kind} (${a.x},${a.y},${a.w},${a.h})`);
+  }
+  if (OBSTACLES.length !== buildings.length) issues.push('碰撞障碍集合与建筑数量不一致');
+  // 3.1：开放驾驶空间的自检 —— 在界内、不与建筑/藏身处重叠、至少一边直接贴着宽路（确保真的能开进去）
+  for (const yrd of DRIVE_YARDS) {
+    if (yrd.x < 0 || yrd.y < 0 || yrd.x + yrd.w > WORLD.w || yrd.y + yrd.h > WORLD.h) issues.push(`驾驶空间越界: ${yrd.name}`);
+    if (!(yrd.w >= 250 && yrd.h >= 190)) issues.push(`驾驶空间过小: ${yrd.name} ${yrd.w}x${yrd.h}`);
+    for (let i = 0; i < buildings.length; i++) if (overlap(yrd, buildings[i])) issues.push(`驾驶空间里有建筑: ${yrd.name} 与 #${i} ${buildings[i].label || buildings[i].kind}`);
+    for (const h of HIDEOUTS) if (overlap(yrd, h)) issues.push(`驾驶空间压到藏身处: ${yrd.name} 与 ${h.name}`);
+    const touchesVerticalWide = Math.abs(yrd.x - (1610 + roadHalfX(1610))) < 0.01 || Math.abs(yrd.x + yrd.w - (1610 - roadHalfX(1610))) < 0.01;
+    const touchesHorizontalWide = Math.abs(yrd.y - (350 + roadHalfY(350))) < 0.01 || Math.abs(yrd.y + yrd.h - (350 - roadHalfY(350))) < 0.01;
+    if (!touchesVerticalWide && !touchesHorizontalWide) issues.push(`驾驶空间没有直接连通宽路: ${yrd.name}`);
+  }
+  // 3.1：路网所有节点与路段中线必须容得下一辆警车（极速追捕路线不被新建筑/车道裁切影响）
+  const policeSpec = VEHICLE_TYPES.police;
+  for (let i = 0; i < ROAD_NODES.length; i++) {
+    const n = ROAD_NODES[i];
+    for (let j = 0; j < ROAD_ADJ[i].length; j++) {
+      const m = ROAD_NODES[ROAD_ADJ[i][j]];
+      if (m.id <= n.id) continue;
+      const ang = Math.atan2(m.y - n.y, m.x - n.x);
+      const len = Math.hypot(m.x - n.x, m.y - n.y);
+      const steps = Math.max(2, Math.ceil(len / 16));
+      for (let s = 0; s <= steps; s++) {
+        const x = n.x + (m.x - n.x) * s / steps, y = n.y + (m.y - n.y) * s / steps;
+        if (vehicleHitsStatic({ x, y, angle: ang, spec: policeSpec }, x, y, ang)) { issues.push(`路网边被占用: 节点 ${n.id}-${m.id} 在 (${Math.round(x)},${Math.round(y)})`); break; }
+      }
+    }
+  }
   if (hitsObstacle(PLAYER_START.x, PLAYER_START.y, PLAYER_RADIUS)) issues.push('玩家出生点被挡住');
   for (const r of NPC_ROUTES) {
     for (const p of r.points) {
       if (hitsObstacle(p.x, p.y, 14)) issues.push('行人路线点撞到障碍');
+    }
+    // 沿整条环线采样（3.1 建筑重排后防止“拐角能过、中段却穿楼”）
+    for (let i = 0; i < r.points.length; i++) {
+      const a = r.points[i], b = r.points[(i + 1) % r.points.length];
+      const len = Math.hypot(b.x - a.x, b.y - a.y);
+      const steps = Math.ceil(len / 16);
+      for (let s = 1; s < steps; s++) {
+        const x = a.x + (b.x - a.x) * s / steps, y = a.y + (b.y - a.y) * s / steps;
+        if (hitsObstacle(x, y, 14)) { issues.push('行人路线中段撞到障碍'); break; }
+      }
     }
   }
   for (const r of PATROL_ROUTES) {
@@ -180,6 +229,9 @@ window.__NEON_HEIST__ = {
       buildings: buildings.length, roads: ROADS.length, hideouts: HIDEOUTS.map(h => ({ ...h })), obstacles: OBSTACLES.length, blocks: blocks.length,
       vehicles: DRIVABLE_CAR_SPAWNS.length, vehicleTypes: Object.keys(VEHICLE_TYPES),
       roadNodes: ROAD_NODES.length, roadEdges: ROAD_ADJ.reduce((s, a) => s + a.length, 0) / 2,
+      // ---- 3.1 驾驶空间扩展字段 ----
+      roadWidths: { vertical: { ...ROAD_WIDTHS.vertical }, horizontal: { ...ROAD_WIDTHS.horizontal } },
+      driveYards: DRIVE_YARDS.map(y => ({ ...y })),
     };
   },
   get audioState() { return Sound.getState(); },
